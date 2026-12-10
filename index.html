@@ -35,7 +35,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </style></head><body><main>
 <header><h1>경매장 장부</h1><span id="sum" class="mut"></span></header>
 <div class="tabs">
-<button data-t="paste" class="on">붙여넣기</button><button data-t="inv">재고·손익</button><button data-t="led">장부</button><button data-t="set">설정</button>
+<button data-t="paste" class="on">붙여넣기</button><button data-t="all">전체 현황</button><button data-t="inv">재고·손익</button><button data-t="led">장부</button><button data-t="set">설정</button>
 </div>
 
 <section id="s-paste" class="on">
@@ -43,6 +43,12 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <textarea id="paste" placeholder="여기에 붙여넣기"></textarea>
 <div class="row"><button class="b" id="analyze">분석</button><button class="b g" id="commit" disabled>장부에 추가</button></div>
 <div id="prev"></div>
+</section>
+
+<section id="s-all">
+<div id="allsum"></div>
+<div class="wrap"><table id="allt"></table></div>
+<p class="mut">목표가는 재고·손익 탭에서 품목별로 입력한 값을 써요. 입력하지 않은 품목은 평균 원가의 115%로 가정해요. 실현손익은 품목별로 기초재고를 지정했으면 그 이후, 아니면 장부 전체 기준이에요. 느낌표가 붙은 품목은 재고보다 판매 기록이 많아요.</p>
 </section>
 
 <section id="s-inv">
@@ -166,13 +172,23 @@ for(const[p,q]of r.lots){const k=Math.ceil(p/w)*w,o=bk.get(k)||{q:0,c:0};o.q+=q;
 let cum=0;
 $('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+[...bk].map(([k,o])=>{cum+=o.q;
 return`<tr><td class="l">${F(k-w)} 초과 ~ ${F(k)}<td>${F(o.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(o.c/o.q)}</tr>`}).join('')}
+function all(){
+let tc=0,tp=0,tr=0,body='';const cl=n=>n<0?'dn':'up';
+for(const it of MANAGED){const r=hifo(it);if(!r.qty&&!r.buy&&!r.sell)continue;
+const avg=r.qty?r.cost/r.qty:0,T=+localStorage.getItem('t:'+it)||Math.round(avg*1.15/100)*100,pf=T*r.qty*.97-r.cost;
+tc+=r.cost;tp+=pf;tr+=r.real;
+body+=`<tr><td class="l">${esc(it)}<td>${F(r.qty)}<td>${F(avg)}<td>${M(r.cost)}<td>${F(T)}<td class="${cl(pf)}">${M(pf)}<td>${r.cost?(pf/r.cost*100).toFixed(2)+'%':'-'}<td class="${cl(r.real)}">${M(r.real)}${r.short?' <span class="dn">!</span>':''}</tr>`}
+$('allt').innerHTML='<tr><th class="l">품목<th>보유 수량<th>평균 원가<th>총 재고원가<th>목표가<th>예상 순이익<th>수익률<th>실현손익</tr>'+body+
+`<tr><td class="l"><b>합계</b><td><td><td><b>${M(tc)}</b><td><td class="${cl(tp)}"><b>${M(tp)}</b><td><td class="${cl(tr)}"><b>${M(tr)}</b></tr>`;
+$('allsum').innerHTML=`<div class="stats"><div class="hero"><small>합산 손익 (실현손익 + 재고를 목표가에 전량 판매 시 예상 순이익)</small><b class="${cl(tr+tp)}">${M(tr+tp)}</b></div>`+
+`<div><small>총 재고원가</small><b>${M(tc)}</b></div><div><small>예상 순이익</small><b class="${cl(tp)}">${M(tp)}</b></div><div><small>실현손익</small><b class="${cl(tr)}">${M(tr)}</b></div></div>`}
 function led(){
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
 $('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
 rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
 function render(){
 $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
-const on=document.querySelector('section.on').id;if(on==='s-inv')inv();if(on==='s-led')led()}
+const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-inv')inv();if(on==='s-led')led()}
 
 /* GitHub 저장·불러오기 */
 const gh=(p,o={})=>{const c=cfg();return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}?ref=${c.branch||'main'}`,
