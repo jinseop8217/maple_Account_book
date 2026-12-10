@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>메이플 경매장 매물대 분석기</title>
+
 <style>
 body {
     font-family: Arial, sans-serif;
@@ -78,6 +79,7 @@ th {
 }
 </style>
 </head>
+
 <body>
 
 <div class="container">
@@ -86,35 +88,52 @@ th {
 <p>경매장 텍스트를 복사해서 붙여넣으세요.</p>
 
 <div class="panel">
+
 <textarea id="source" placeholder="경매장 매물 텍스트 붙여넣기"></textarea>
+
 <br>
+
 <button onclick="analyze()">매물대 분석하기</button>
+
 <div id="error"></div>
+
 </div>
 
 <div id="result" style="display:none;">
 
 <div class="panel">
+
 <h3>전체 현황</h3>
+
 <div class="stat">
 분석 매물 건수
 <strong id="listingCount">0건</strong>
 </div>
+
 <div class="stat">
 총 아이템 수량
 <strong id="totalCount">0개</strong>
 </div>
+
 <div class="stat">
 가격대 종류
 <strong id="priceCount">0개</strong>
 </div>
+
 <p id="scope" class="note"></p>
+
 </div>
 
 <div class="panel">
+
 <h3>매물대 TOP 5</h3>
-<p class="note">개당 가격별 총 아이템 수량 기준</p>
+
+<p class="note">
+동일한 개당 가격의 매물을 합산한 총 아이템 수량 기준
+</p>
+
 <table>
+
 <thead>
 <tr>
 <th>순위</th>
@@ -122,22 +141,35 @@ th {
 <th>총 아이템 수량</th>
 </tr>
 </thead>
+
 <tbody id="top5"></tbody>
+
 </table>
+
 </div>
 
 <div class="panel">
+
 <h3>5만 메소 단위 매물대</h3>
+
+<p class="note">
+낮은 가격 구간부터 누적한 아이템 수량 비율
+</p>
+
 <table>
+
 <thead>
 <tr>
 <th>가격 구간</th>
 <th>총 아이템 수량</th>
-<th>비중</th>
+<th>누적 비율</th>
 </tr>
 </thead>
+
 <tbody id="priceTable"></tbody>
+
 </table>
+
 </div>
 
 </div>
@@ -152,19 +184,26 @@ function formatNumber(num) {
 
 // 한글 메소 가격 변환
 function parsePrice(text) {
+
     let total = 0;
 
     const regex = /([\d,.]+)\s*(억|만)?/g;
+
     let match;
 
     while ((match = regex.exec(text)) !== null) {
-        let value = parseFloat(match[1].replace(/,/g, ""));
+
+        let value = parseFloat(
+            match[1].replace(/,/g, "")
+        );
 
         if (match[2] === "억") {
             total += value * 100000000;
-        } else if (match[2] === "만") {
+        }
+        else if (match[2] === "만") {
             total += value * 10000;
-        } else {
+        }
+        else {
             total += value;
         }
     }
@@ -179,11 +218,13 @@ function extractListings(text) {
         /(\d+)\s*개\s*[\s\S]{0,180}?개당\s*([\d,억만.\s]+?)\s*메소/g;
 
     let match;
+
     let listings = [];
 
     while ((match = regex.exec(text)) !== null) {
 
         let quantity = Number(match[1]);
+
         let price = parsePrice(match[2]);
 
         if (
@@ -191,11 +232,14 @@ function extractListings(text) {
             quantity > 0 &&
             price > 0
         ) {
+
             listings.push({
                 quantity: quantity,
                 price: price
             });
+
         }
+
     }
 
     return listings;
@@ -204,21 +248,28 @@ function extractListings(text) {
 // 분석 실행
 function analyze() {
 
-    const text = document.getElementById("source").value;
-    const error = document.getElementById("error");
+    const text =
+        document.getElementById("source").value;
+
+    const error =
+        document.getElementById("error");
 
     error.textContent = "";
 
     const listings = extractListings(text);
 
     if (listings.length === 0) {
+
         error.textContent =
             "매물을 찾지 못했습니다. 경매장 원문을 확인해주세요.";
+
         document.getElementById("result").style.display = "none";
+
         return;
     }
 
     let priceMap = new Map();
+
     let totalQuantity = 0;
 
     // 동일 가격 매물 합산
@@ -233,6 +284,7 @@ function analyze() {
         );
 
         totalQuantity += item.quantity;
+
     });
 
     // TOP 5
@@ -249,15 +301,18 @@ function analyze() {
     let top5 = sortedPrices.slice(0, 5);
 
     document.getElementById("top5").innerHTML =
+
         top5.map((item, index) => `
+
             <tr>
                 <td>${index + 1}위</td>
                 <td>${formatNumber(item.price)} 메소</td>
                 <td>${formatNumber(item.quantity)}개</td>
             </tr>
+
         `).join("");
 
-    // 5만 메소 구간
+    // 5만 메소 구간 집계
     let buckets = new Map();
 
     listings.forEach(item => {
@@ -265,35 +320,58 @@ function analyze() {
         let lower =
             Math.floor(item.price / 50000) * 50000;
 
-        let current = buckets.get(lower) || 0;
+        let current =
+            buckets.get(lower) || 0;
 
         buckets.set(
             lower,
             current + item.quantity
         );
+
     });
 
     let bucketRows = [...buckets.entries()]
         .sort((a, b) => a[0] - b[0]);
 
+    // 누적 비율 계산
+    let cumulativeQuantity = 0;
+
     document.getElementById("priceTable").innerHTML =
+
         bucketRows.map(([lower, quantity]) => {
 
             let upper = lower + 50000;
-            let percentage =
-                (quantity / totalQuantity * 100).toFixed(1);
+
+            cumulativeQuantity += quantity;
+
+            let cumulativePercentage =
+                (
+                    cumulativeQuantity /
+                    totalQuantity *
+                    100
+                ).toFixed(1);
 
             return `
+
                 <tr>
                     <td>
                         ${formatNumber(lower)} ~
                         ${formatNumber(upper)}
                     </td>
-                    <td>${formatNumber(quantity)}개</td>
-                    <td>${percentage}%</td>
+
+                    <td>
+                        ${formatNumber(quantity)}개
+                    </td>
+
+                    <td>
+                        ${cumulativePercentage}%
+                    </td>
                 </tr>
+
             `;
+
         }).join("") +
+
         `
         <tr>
             <th>합계</th>
@@ -316,15 +394,22 @@ function analyze() {
         text.match(/필터 검색 결과\s*([\d,]+)\s*건/);
 
     document.getElementById("scope").textContent =
+
         resultMatch
+
         ? "검색 결과 전체 " + resultMatch[1] +
           "건 중 실제 분석된 매물 " +
           listings.length + "건"
-        : "실제 분석된 매물 " + listings.length + "건";
 
-    document.getElementById("result").style.display = "block";
+        : "실제 분석된 매물 " +
+          listings.length + "건";
+
+    document.getElementById("result").style.display =
+        "block";
+
 }
 
 </script>
+
 </body>
 </html>
