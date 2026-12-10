@@ -22,10 +22,10 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}
-.stats div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.stats small{color:var(--mut);display:block}.stats div:not(.hero) small{white-space:nowrap}.stats b{font-size:18px;font-variant-numeric:tabular-nums}
-.stats .hero{grid-column:span 2}.stats .hero b{font-size:30px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:8px;margin:10px 0;overflow-x:auto}
+.stats div{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+.stats small{color:var(--mut);display:block;white-space:nowrap}.stats b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats .hero{grid-column:auto}.stats .hero b{font-size:18px}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
