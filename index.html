@@ -48,12 +48,20 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <section id="s-all">
 <div id="allsum"></div>
 <div class="wrap"><table id="allt"></table></div>
-<p class="mut">목표가는 재고·손익 탭에서 품목별로 입력한 값을 써요. 입력하지 않은 품목은 평균 원가의 115%로 가정해요. 실현손익은 품목별로 기초재고를 지정했으면 그 이후, 아니면 장부 전체 기준이에요. 별표(*)가 붙은 품목은 재고보다 판매 기록이 많아서 부족분을 평균 매수가로 보정한 품목이에요.</p>
+<p class="mut">실제로 판매해서 번 실현손익이 큰 순서예요. 실현손익은 판매 대금에서 수수료 3%와 HIFO 원가를 뺀 값이고, 팔지 않은 재고의 예상 이익은 넣지 않아요. 별표(*)가 붙은 품목은 재고보다 판매 기록이 많아서 부족분을 매수단가 평균으로 보정한 품목이에요.</p>
 </section>
 
 <section id="s-inv">
-<div class="row"><select id="item"></select><label>목표 판매가 <input id="tgt" type="number" min="0" step="100" style="width:140px"></label></div>
+<div class="row"><select id="item"></select>
+<label><input type="checkbox" id="rot"> 현재 시세가 기존 매수가와 달라요 (판매 후 저가 재매수로 평균 매수가 낮추기)</label></div>
 <div id="stats"></div>
+<div id="plan" class="card" hidden>
+<b>회전매매 계산</b>
+<p class="mut">비싸게 산 재고(HIFO 순서)부터 목표 판매가에 팔고, 같은 수량을 목표 매수가에 다시 사는 과정을 반복해서, 목표 판매가에 팔았을 때 수수료 3%를 빼고 10% 이익이 되는 평균 매수가까지 몇 번 걸리는지 계산해요.</p>
+<div class="row"><label>목표 판매가 <input id="ps" type="number" min="0" style="width:130px"></label>
+<label>목표 매수가 <input id="pb" type="number" min="0" style="width:130px"></label>
+<label>1회 회전 수량 <input id="pn" type="number" min="1" style="width:110px"></label></div>
+<div id="planout"></div></div>
 <div class="wrap"><table id="bands"></table></div>
 </section>
 
@@ -169,37 +177,53 @@ for(const s of sh){const e=avgFrom(s.zd);short+=s.q;sc+=s.q*e;real-=s.q*e;if(!sf
 let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
 return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,noBuy:short>0&&!bq,since:b?b.asOf:null}}
 const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
+const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 function inv(reset){
-const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0;
-if(reset||!$('tgt').value)$('tgt').value=localStorage.getItem('t:'+it)||Math.round(avg*1.15/100)*100||'';
-const T=+$('tgt').value||0,pf=T*r.qty*.97-r.cost,rt=r.cost?pf/r.cost:0,cl=n=>n<0?'dn':'up';
-const c=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
-$('stats').innerHTML=`<div class="stats"><div class="hero"><small>${F(T)}메소에 전량 판매 시 예상 순이익 (수수료 3% 반영)</small><b class="${cl(pf)}">${M(pf)}</b><small>수익률 ${(rt*100).toFixed(2)}%</small></div>`+
-c('보유 수량',F(r.qty))+c('평균 원가',F(avg))+c('총 재고원가',M(r.cost))+
-c(r.since?`실현손익 (기초재고 ${r.since} 이후)`:'실현손익 (장부 전체)',M(r.real),cl(r.real))+c('매수 / 매도 수량',`${F(r.buy)} / ${F(r.sell)}`)+'</div>'+
-(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아요. 재고가 0이던 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 부족분의 원가를 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
+const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1.1/.97),cl=n=>n<0?'dn':'up';
+if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','pn'])$(k).value=localStorage.getItem(k+':'+it)||''}
+$('stats').innerHTML=`<div class="stats"><div class="hero"><small>수수료 3%를 빼고 10% 이익을 보려면 이 가격 이상에 판매</small><b>${r.qty?F(p10):'-'}</b><small>평균 매수가 ${F(avg)} 기준</small></div>`+
+card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
+card(r.since?`실현손익 (기초재고 ${r.since} 이후)`:'실현손익 (장부 전체)',M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아요. 재고가 0이던 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 부족분의 원가를 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
+plan(r,avg);
 const w=nice(avg*.05||1),bk=new Map();
 for(const[p,q]of r.lots){const k=Math.ceil(p/w)*w,o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)}
 let cum=0;
 $('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+[...bk].map(([k,o])=>{cum+=o.q;
-return`<tr><td class="l">${F(k-w)} 초과 ~ ${F(k)}<td>${F(o.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(o.c/o.q)}</tr>`}).join('')}
+return`<tr><td class="l">${F(k-w)} 초과 ~ ${F(k)}<td>${F(o.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(o.c/o.q)}</tr>`}).join('')
+}
+function plan(r,avg){
+const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;
+const ps=+$('ps').value,pb=+$('pb').value,n=+$('pn').value;
+if(!(ps>0&&pb>0&&n>0)){o.textContent='목표 판매가, 목표 매수가, 1회 회전 수량을 입력하면 계산해요.';return}
+if(!r.qty){o.textContent='보유 재고가 없어요.';return}
+const thr=ps*.97/1.1;
+if(avg<=thr){o.textContent=`이미 평균 매수가(${F(avg)})가 기준(${F(Math.floor(thr))}) 이하라서, ${F(ps)}에 팔면 수수료 제외 10% 이상 이익이에요.`;return}
+if(pb>=thr){o.innerHTML=`<span class="dn">목표 매수가 ${F(pb)}이(가) 기준 ${F(Math.floor(thr))} 이상이라서, 몇 번을 반복해도 10% 이익 구간에 도달할 수 없어요. 목표 매수가를 ${F(Math.floor(thr))} 아래로 잡아주세요.</span>`;return}
+const lots=new Map(r.lots),keys=r.lots.map(l=>l[0]).sort((x,y)=>y-x);
+let Q=r.qty,C=r.cost,cyc=0,units=0,gain=0;
+while(C/Q>thr&&cyc<200000){let q=Math.min(n,Q),cost=0;const t0=q;
+while(q>0&&keys.length){const p=keys[0],h=lots.get(p),t=Math.min(q,h);cost+=t*p;q-=t;if(t===h){lots.delete(p);keys.shift()}else lots.set(p,h-t)}
+const sold=t0-q;gain+=sold*ps*.97-cost;C-=cost;Q-=sold;
+if(lots.has(pb))lots.set(pb,lots.get(pb)+sold);else{lots.set(pb,sold);keys.push(pb);keys.sort((x,y)=>y-x)}
+C+=sold*pb;Q+=sold;cyc++;units+=sold}
+o.innerHTML=`<div class="stats"><div class="hero"><small>10% 이익 구간까지 필요한 반복 횟수</small><b>${F(cyc)}회</b><small>1회 = ${F(n)}개를 ${F(ps)}에 판매하고 ${F(pb)}에 다시 매수</small></div>`+
+card('총 회전 수량',F(units))+card('도달 시 평균 매수가',F(C/Q))+card('반복 중 실현손익 (시뮬레이션)',M(gain),gain<0?'dn':'up')+'</div>'+
+(C/Q>thr?'<p class="dn">반복 횟수 한도에 도달해서 계산을 멈췄어요. 1회 회전 수량을 늘려보세요.</p>':'')}
 function all(){
-let tc=0,tp=0,tr=0,body='';const cl=n=>n<0?'dn':'up';
-for(const it of MANAGED){const r=hifo(it);if(!r.qty&&!r.buy&&!r.sell)continue;
-const avg=r.qty?r.cost/r.qty:0,T=+localStorage.getItem('t:'+it)||Math.round(avg*1.15/100)*100,pf=T*r.qty*.97-r.cost;
-tc+=r.cost;tp+=pf;tr+=r.real;
-body+=`<tr><td class="l">${esc(it)}<td>${F(r.qty)}<td>${F(avg)}<td>${M(r.cost)}<td>${F(T)}<td class="${cl(pf)}">${M(pf)}<td>${r.cost?(pf/r.cost*100).toFixed(2)+'%':'-'}<td class="${cl(r.real)}">${M(r.real)}${r.short?` <span class="mut" title="판매가 재고보다 ${F(r.short)}개 많아 평균 매수가로 보정했어요">*</span>`:''}</tr>`}
-$('allt').innerHTML='<tr><th class="l">품목<th>보유 수량<th>평균 원가<th>총 재고원가<th>목표가<th>예상 순이익<th>수익률<th>실현손익</tr>'+body+
-`<tr><td class="l"><b>합계</b><td><td><td><b>${M(tc)}</b><td><td class="${cl(tp)}"><b>${M(tp)}</b><td><td class="${cl(tr)}"><b>${M(tr)}</b></tr>`;
-$('allsum').innerHTML=`<div class="stats"><div class="hero"><small>합산 손익 (실현손익 + 재고를 목표가에 전량 판매 시 예상 순이익)</small><b class="${cl(tr+tp)}">${M(tr+tp)}</b></div>`+
-`<div><small>총 재고원가</small><b>${M(tc)}</b></div><div><small>예상 순이익</small><b class="${cl(tp)}">${M(tp)}</b></div><div><small>실현손익</small><b class="${cl(tr)}">${M(tr)}</b></div></div>`}
+const cl=n=>n<0?'dn':'up',rs=[];let tc=0,tr=0;
+for(const it of MANAGED){const r=hifo(it);if(r.qty||r.buy||r.sell)rs.push({it,r})}
+rs.sort((a,b)=>b.r.real-a.r.real);
+const body=rs.map(({it,r},k)=>{tc+=r.cost;tr+=r.real;
+return`<tr><td>${k+1}<td class="l">${esc(it)}${r.short?` <span class="mut" title="판매가 재고보다 ${F(r.short)}개 많아 매수단가 평균으로 보정했어요">*</span>`:''}<td class="${cl(r.real)}">${M(r.real)}<td>${F(r.qty)}<td>${F(r.qty?r.cost/r.qty:0)}<td>${M(r.cost)}</tr>`}).join('');
+$('allt').innerHTML='<tr><th>순위<th class="l">품목<th>실현손익<th>보유 수량<th>평균 매수가<th>총 재고원가</tr>'+body;
+$('allsum').innerHTML=`<div class="stats"><div class="hero"><small>총 실현손익 (실제 판매 내역 기준)</small><b class="${cl(tr)}">${M(tr)}</b></div>`+card('총 재고원가',M(tc))+'</div>'}
 function led(){
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
 $('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
 rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
 function render(){
 $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
-const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-inv')inv();if(on==='s-led')led()}
+const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-inv')inv(true);if(on==='s-led')led()}
 
 /* GitHub 저장·불러오기 */
 const gh=(p,o={})=>{const c=cfg();return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}?ref=${c.branch||'main'}`,
@@ -225,7 +249,8 @@ document.querySelectorAll('.tabs button,section').forEach(e=>e.classList.remove(
 b.classList.add('on');$('s-'+b.dataset.t).classList.add('on');render()});
 $('analyze').onclick=analyze;$('commit').onclick=commit;
 $('item').onchange=()=>inv(true);
-$('tgt').oninput=()=>{localStorage.setItem('t:'+$('item').value,$('tgt').value);inv()};
+$('rot').onchange=()=>{localStorage.setItem('c:'+$('item').value,$('rot').checked?'1':'0');inv()};
+['ps','pb','pn'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k+':'+$('item').value,$(k).value);inv()});
 $('lf').onchange=led;
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv()],{type:'text/csv'}));a.download=`Maple_운영장부_${S.rows.length}건.csv`;a.click()};
 $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
