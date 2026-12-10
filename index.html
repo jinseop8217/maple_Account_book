@@ -22,9 +22,9 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}
 .stats div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.stats small{color:var(--mut);display:block}.stats b{font-size:18px;font-variant-numeric:tabular-nums}
+.stats small{color:var(--mut);display:block}.stats div:not(.hero) small{white-space:nowrap}.stats b{font-size:18px;font-variant-numeric:tabular-nums}
 .stats .hero{grid-column:span 2}.stats .hero b{font-size:30px}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -57,10 +57,9 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div id="stats"></div>
 <div id="plan" class="card" hidden>
 <b>회전매매 계산</b>
-<p class="mut">비싸게 산 재고(HIFO 순서)부터 목표 판매가에 팔고, 같은 수량을 목표 매수가에 다시 사는 과정을 반복해서, 목표 판매가에 팔았을 때 수수료 3%를 빼고 10% 이익이 되는 평균 매수가까지 몇 번 걸리는지 계산해요.</p>
+<p class="mut">비싸게 산 재고(HIFO 순서)부터 목표 판매가에 팔고 같은 수량을 목표 매수가에 다시 사서, 목표 판매가에 팔았을 때 수수료 3%를 빼고 10% 이상 이익이 나는 평균 매수가가 되려면 몇 개를 회전해야 하는지 계산해요.</p>
 <div class="row"><label>목표 판매가 <input id="ps" type="number" min="0" style="width:130px"></label>
-<label>목표 매수가 <input id="pb" type="number" min="0" style="width:130px"></label>
-<label>1회 회전 수량 <input id="pn" type="number" min="1" style="width:110px"></label></div>
+<label>목표 매수가 <input id="pb" type="number" min="0" style="width:130px"></label></div>
 <div id="planout"></div></div>
 <div class="wrap"><table id="bands"></table></div>
 </section>
@@ -180,10 +179,10 @@ const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 function inv(reset){
 const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1.1/.97),cl=n=>n<0?'dn':'up';
-if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','pn'])$(k).value=localStorage.getItem(k+':'+it)||''}
-$('stats').innerHTML=`<div class="stats"><div class="hero"><small>수수료 3%를 빼고 10% 이익을 보려면 이 가격 이상에 판매</small><b>${r.qty?F(p10):'-'}</b><small>평균 매수가 ${F(avg)} 기준</small></div>`+
+if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb'])$(k).value=localStorage.getItem(k+':'+it)||''}
+$('stats').innerHTML=`<div class="stats"><div class="hero"><small>최대 매수가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
-card(r.since?`실현손익 (기초재고 ${r.since} 이후)`:'실현손익 (장부 전체)',M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아요. 재고가 0이던 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 부족분의 원가를 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
+card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아요. 재고가 0이던 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 부족분의 원가를 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
 plan(r,avg);
 const w=nice(avg*.05||1),bk=new Map();
 for(const[p,q]of r.lots){const k=Math.ceil(p/w)*w,o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)}
@@ -193,22 +192,18 @@ return`<tr><td class="l">${F(k-w)} 초과 ~ ${F(k)}<td>${F(o.q)}<td>${(cum/r.qty
 }
 function plan(r,avg){
 const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;
-const ps=+$('ps').value,pb=+$('pb').value,n=+$('pn').value;
-if(!(ps>0&&pb>0&&n>0)){o.textContent='목표 판매가, 목표 매수가, 1회 회전 수량을 입력하면 계산해요.';return}
+const ps=+$('ps').value,pb=+$('pb').value;
+if(!(ps>0&&pb>0)){o.textContent='목표 판매가와 목표 매수가를 입력하면 계산해요.';return}
 if(!r.qty){o.textContent='보유 재고가 없어요.';return}
 const thr=ps*.97/1.1;
 if(avg<=thr){o.textContent=`이미 평균 매수가(${F(avg)})가 기준(${F(Math.floor(thr))}) 이하라서, ${F(ps)}에 팔면 수수료 제외 10% 이상 이익이에요.`;return}
-if(pb>=thr){o.innerHTML=`<span class="dn">목표 매수가 ${F(pb)}이(가) 기준 ${F(Math.floor(thr))} 이상이라서, 몇 번을 반복해도 10% 이익 구간에 도달할 수 없어요. 목표 매수가를 ${F(Math.floor(thr))} 아래로 잡아주세요.</span>`;return}
-const lots=new Map(r.lots),keys=r.lots.map(l=>l[0]).sort((x,y)=>y-x);
-let Q=r.qty,C=r.cost,cyc=0,units=0,gain=0;
-while(C/Q>thr&&cyc<200000){let q=Math.min(n,Q),cost=0;const t0=q;
-while(q>0&&keys.length){const p=keys[0],h=lots.get(p),t=Math.min(q,h);cost+=t*p;q-=t;if(t===h){lots.delete(p);keys.shift()}else lots.set(p,h-t)}
-const sold=t0-q;gain+=sold*ps*.97-cost;C-=cost;Q-=sold;
-if(lots.has(pb))lots.set(pb,lots.get(pb)+sold);else{lots.set(pb,sold);keys.push(pb);keys.sort((x,y)=>y-x)}
-C+=sold*pb;Q+=sold;cyc++;units+=sold}
-o.innerHTML=`<div class="stats"><div class="hero"><small>10% 이익 구간까지 필요한 반복 횟수</small><b>${F(cyc)}회</b><small>1회 = ${F(n)}개를 ${F(ps)}에 판매하고 ${F(pb)}에 다시 매수</small></div>`+
-card('총 회전 수량',F(units))+card('도달 시 평균 매수가',F(C/Q))+card('반복 중 실현손익 (시뮬레이션)',M(gain),gain<0?'dn':'up')+'</div>'+
-(C/Q>thr?'<p class="dn">반복 횟수 한도에 도달해서 계산을 멈췄어요. 1회 회전 수량을 늘려보세요.</p>':'')}
+if(pb>=thr){o.innerHTML=`<span class="dn">목표 매수가 ${F(pb)}이(가) 기준 ${F(Math.floor(thr))} 이상이라서, 몇 개를 회전해도 10% 이익 구간에 도달할 수 없어요. 목표 매수가를 ${F(Math.floor(thr))} 아래로 잡아주세요.</span>`;return}
+let D=r.cost-thr*r.qty,units=0,C=r.cost;
+for(let i=r.lots.length-1;i>=0&&D>0;i--){const[p,q]=r.lots[i],g=p-pb;if(g<=0)break;
+const t=Math.min(q,Math.ceil(D/g));units+=t;C-=t*g;D-=t*g}
+if(D>0){o.innerHTML='<span class="dn">현재 재고로는 이 조건에서 10% 이익 구간에 도달하지 못해요.</span>';return}
+o.innerHTML=`<div class="stats"><div class="hero"><small>10% 이상 이득이 나려면 회전해야 하는 수량</small><b>${F(units)}개</b></div>`+
+card('도달 시 평균 매수가',F(C/r.qty))+'</div>'}
 function all(){
 const cl=n=>n<0?'dn':'up',rs=[];let tc=0,tr=0;
 for(const it of MANAGED){const r=hifo(it);if(r.qty||r.buy||r.sell)rs.push({it,r})}
@@ -250,7 +245,7 @@ b.classList.add('on');$('s-'+b.dataset.t).classList.add('on');render()});
 $('analyze').onclick=analyze;$('commit').onclick=commit;
 $('item').onchange=()=>inv(true);
 $('rot').onchange=()=>{localStorage.setItem('c:'+$('item').value,$('rot').checked?'1':'0');inv()};
-['ps','pb','pn'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k+':'+$('item').value,$(k).value);inv()});
+['ps','pb'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k+':'+$('item').value,$(k).value);inv()});
 $('lf').onchange=led;
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv()],{type:'text/csv'}));a.download=`Maple_운영장부_${S.rows.length}건.csv`;a.click()};
 $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
