@@ -189,10 +189,16 @@ card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고�
 card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아요. 재고가 0이던 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 부족분의 원가를 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
 plan(r,avg);
 const w=nice(avg*.05||1),bk=new Map();
-for(const[p,q]of r.lots){const k=Math.ceil(p/w)*w,o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)}
+const lowLimit=it==='순백의 주문서 10%'?1500000:it==='대형 보스 명예의 훈장'?900000:0;
+for(const[p,q]of r.lots){
+const low=lowLimit>0&&p<=lowLimit;
+const k=low?'low':lowLimit>0?lowLimit+Math.ceil((p-lowLimit)/w)*w:Math.ceil(p/w)*w;
+const o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)
+}
 let cum=0;
 $('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+[...bk].map(([k,o])=>{cum+=o.q;
-return`<tr><td class="l">${F(k-w)} 초과 ~ ${F(k)}<td>${F(o.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(o.c/o.q)}</tr>`}).join('')
+const label=k==='low'?`${F(lowLimit)} 이하`:lowLimit>0?`${F(k-w)} 초과 ~ ${F(k)}`:`${F(k-w)} 초과 ~ ${F(k)}`;
+return`<tr><td class="l">${label}<td>${F(o.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(o.c/o.q)}</tr>`}).join('')
 }
 function plan(r,avg){
 const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;
