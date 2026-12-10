@@ -48,7 +48,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <section id="s-all">
 <div id="allsum"></div>
 <div class="wrap"><table id="allt"></table></div>
-<p class="mut">목표가는 재고·손익 탭에서 품목별로 입력한 값을 써요. 입력하지 않은 품목은 평균 원가의 115%로 가정해요. 실현손익은 품목별로 기초재고를 지정했으면 그 이후, 아니면 장부 전체 기준이에요. 느낌표가 붙은 품목은 재고보다 판매 기록이 많아요.</p>
+<p class="mut">목표가는 재고·손익 탭에서 품목별로 입력한 값을 써요. 입력하지 않은 품목은 평균 원가의 115%로 가정해요. 실현손익은 품목별로 기초재고를 지정했으면 그 이후, 아니면 장부 전체 기준이에요. 별표(*)가 붙은 품목은 재고보다 판매 기록이 많아서 부족분을 평균 매수가로 보정한 품목이에요.</p>
 </section>
 
 <section id="s-inv">
@@ -147,16 +147,18 @@ if(cfg().token){try{await push();say(`${n}건을 추가하고 GitHub에도 저�
 /* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
 function hifo(item){
 const b=S.base[item],from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
-const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=0,short=0;
+const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=0,short=0,sc=0,bq=0,bc=0;
+for(const[p,q]of lots){bq+=q;bc+=p*q}
 const idx=[];for(let i=from;i<S.rows.length;i++)if(S.rows[i].품목===item)idx.push(i);
-idx.sort((x,y)=>S.rows[x].완료일<S.rows[y].완료일?-1:S.rows[x].완료일>S.rows[y].완료일?1:x-y);
+idx.sort((x,y)=>{const a=S.rows[x],b=S.rows[y];return a.완료일<b.완료일?-1:a.완료일>b.완료일?1:a.구분===b.구분?x-y:a.구분==='구매완료'?-1:1});
 for(const i of idx){const r=S.rows[i];
-if(r.구분==='구매완료'){buy+=r.수량;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+r.수량);else{lots.set(r.단가,r.수량);keys.push(r.단가);keys.sort((x,y)=>y-x)}}
+if(r.구분==='구매완료'){buy+=r.수량;bq+=r.수량;bc+=r.수량*r.단가;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+r.수량);else{lots.set(r.단가,r.수량);keys.push(r.단가);keys.sort((x,y)=>y-x)}}
 else{sell+=r.수량;let q=r.수량,cost=0;
 while(q>0&&keys.length){const p=keys[0],h=lots.get(p),t=Math.min(q,h);cost+=t*p;q-=t;if(t===h){lots.delete(p);keys.shift()}else lots.set(p,h-t)}
-short+=q;real+=r.실수령매출-cost}}
+if(q>0){const e=bq?bc/bq:r.단가;cost+=q*e;short+=q;sc+=q*e}
+real+=r.실수령매출-cost}}
 let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
-return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,since:b?b.asOf:null}}
+return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,since:b?b.asOf:null}}
 const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
 function inv(reset){
 const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0;
@@ -166,7 +168,7 @@ const c=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>${F(T)}메소에 전량 판매 시 예상 순이익 (수수료 3% 반영)</small><b class="${cl(pf)}">${M(pf)}</b><small>수익률 ${(rt*100).toFixed(2)}%</small></div>`+
 c('보유 수량',F(r.qty))+c('평균 원가',F(avg))+c('총 재고원가',M(r.cost))+
 c(r.since?`실현손익 (기초재고 ${r.since} 이후)`:'실현손익 (장부 전체)',M(r.real),cl(r.real))+c('매수 / 매도 수량',`${F(r.buy)} / ${F(r.sell)}`)+'</div>'+
-(r.short>0?`<p class="dn">재고보다 판매가 ${F(r.short)}개 많아요. 기초재고를 지정하거나 장부에 빠진 매수가 없는지 확인하세요.</p>`:'');
+(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아서, 부족분은 그때까지의 평균 매수가(평균 ${F(r.shortAvg)})로 보정해 실현손익에 반영했어요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.</p>`:'');
 const w=nice(avg*.05||1),bk=new Map();
 for(const[p,q]of r.lots){const k=Math.ceil(p/w)*w,o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)}
 let cum=0;
@@ -177,7 +179,7 @@ let tc=0,tp=0,tr=0,body='';const cl=n=>n<0?'dn':'up';
 for(const it of MANAGED){const r=hifo(it);if(!r.qty&&!r.buy&&!r.sell)continue;
 const avg=r.qty?r.cost/r.qty:0,T=+localStorage.getItem('t:'+it)||Math.round(avg*1.15/100)*100,pf=T*r.qty*.97-r.cost;
 tc+=r.cost;tp+=pf;tr+=r.real;
-body+=`<tr><td class="l">${esc(it)}<td>${F(r.qty)}<td>${F(avg)}<td>${M(r.cost)}<td>${F(T)}<td class="${cl(pf)}">${M(pf)}<td>${r.cost?(pf/r.cost*100).toFixed(2)+'%':'-'}<td class="${cl(r.real)}">${M(r.real)}${r.short?' <span class="dn">!</span>':''}</tr>`}
+body+=`<tr><td class="l">${esc(it)}<td>${F(r.qty)}<td>${F(avg)}<td>${M(r.cost)}<td>${F(T)}<td class="${cl(pf)}">${M(pf)}<td>${r.cost?(pf/r.cost*100).toFixed(2)+'%':'-'}<td class="${cl(r.real)}">${M(r.real)}${r.short?` <span class="mut" title="판매가 재고보다 ${F(r.short)}개 많아 평균 매수가로 보정했어요">*</span>`:''}</tr>`}
 $('allt').innerHTML='<tr><th class="l">품목<th>보유 수량<th>평균 원가<th>총 재고원가<th>목표가<th>예상 순이익<th>수익률<th>실현손익</tr>'+body+
 `<tr><td class="l"><b>합계</b><td><td><td><b>${M(tc)}</b><td><td class="${cl(tp)}"><b>${M(tp)}</b><td><td class="${cl(tr)}"><b>${M(tr)}</b></tr>`;
 $('allsum').innerHTML=`<div class="stats"><div class="hero"><small>합산 손익 (실현손익 + 재고를 목표가에 전량 판매 시 예상 순이익)</small><b class="${cl(tr+tp)}">${M(tr+tp)}</b></div>`+
