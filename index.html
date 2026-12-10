@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>경매장 장부</title>
+<style>
+:root{--bg:#f2f4f6;--card:#fff;--ink:#1b2430;--mut:#667385;--line:#d9dee4;--ac:#0f6b73;--up:#157f4a;--dn:#c23b2e}
+@media(prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1a2129;--ink:#e6ebf0;--mut:#8b98a8;--line:#2b3541;--ac:#4cc2cb;--up:#4cc98a;--dn:#f0766a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:18px;margin:0}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:8px 14px;color:var(--mut);font:inherit;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button.on{color:var(--ink);border-color:var(--ac);font-weight:600}
+section{display:none}section.on{display:block}
+textarea,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+textarea{width:100%;height:180px}
+button.b{background:var(--ac);color:var(--card);border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button.b.g{background:none;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.stats small{color:var(--mut);display:block}.stats b{font-size:18px;font-variant-numeric:tabular-nums}
+.stats .hero{grid-column:span 2}.stats .hero b{font-size:30px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.l{text-align:left}th{color:var(--mut);font-weight:500}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+#msg{min-height:20px;color:var(--mut)}
+</style></head><body><main>
+<header><h1>경매장 장부</h1><span id="sum" class="mut"></span></header>
+<div class="tabs">
+<button data-t="paste" class="on">붙여넣기</button><button data-t="inv">재고·손익</button><button data-t="led">장부</button><button data-t="set">설정</button>
+</div>
+
+<section id="s-paste" class="on">
+<p class="mut">경매장 거래 기록 화면을 전체 선택(Ctrl+A)해서 복사한 뒤 붙여넣으세요. 판매종료(회수)는 자동으로 빼고, 이미 장부에 있는 거래는 건너뛰어요.</p>
+<textarea id="paste" placeholder="여기에 붙여넣기"></textarea>
+<div class="row"><button class="b" id="analyze">분석</button><button class="b g" id="commit" disabled>장부에 추가</button></div>
+<div id="prev"></div>
+</section>
+
+<section id="s-inv">
+<div class="row"><select id="item"></select><label>목표 판매가 <input id="tgt" type="number" min="0" step="100" style="width:140px"></label></div>
+<div id="stats"></div>
+<div class="wrap"><table id="bands"></table></div>
+</section>
+
+<section id="s-led">
+<div class="row"><select id="lf"></select>
+<button class="b g" id="exp">CSV 내보내기</button>
+<label class="b g" style="cursor:pointer">CSV 가져오기<input id="imp" type="file" accept=".csv" hidden></label></div>
+<div class="wrap"><table id="lt"></table></div>
+<p class="mut">최근 150건만 보여줘요.</p>
+</section>
+
+<section id="s-set">
+<div class="card"><b>GitHub 저장소</b>
+<p class="mut">장부는 이 브라우저에 저장돼요. 저장소를 지정하면 어느 기기에서든 불러올 수 있어요. 비공개 저장소를 쓰고, 토큰은 그 저장소의 Contents 읽기·쓰기 권한만 주세요. 토큰은 이 브라우저에만 보관돼요.</p>
+<div class="row"><input id="c-repo" placeholder="계정/저장소"><input id="c-branch" placeholder="main" style="width:90px"><input id="c-path" placeholder="data/ledger.csv"><input id="c-token" type="password" placeholder="토큰"></div>
+<div class="row"><button class="b" id="gsave">설정 저장</button><button class="b g" id="gpush">GitHub에 저장</button><button class="b g" id="gpull">GitHub에서 불러오기</button></div></div>
+<div class="card"><b>기초재고 지정</b>
+<p class="mut">기존 재고표(CSV)를 품목별 시작점으로 지정하면, 그때까지의 거래는 건너뛰고 이후 거래부터 HIFO로 계산해요. 장부 CSV를 먼저 가져온 뒤 지정하세요. 열 이름은 단가와 보정후잔여수량·잔여수량·수량 중 하나면 돼요.</p>
+<div class="row"><select id="bi"></select><input id="bf" type="file" accept=".csv"></div></div>
+</section>
+<p id="msg"></p>
+</main>
+<script>
+const MANAGED=['대형 보스 명예의 훈장','주문의 흔적','코어 젬스톤','순백의 주문서 10%','이노센트 주문서 50%','어센틱심볼 : 카르시온 교환권','어센틱심볼 : 아르테리아 교환권','그랜드 어센틱심볼: 탈라하트 교환권','그랜드 어센틱심볼: 기어드락 교환권','어센틱심볼 : 도원경 교환권','유니온 명예의 훈장'];
+const COLS=['ID','완료일','품목','구분','수량','단가','총금액','판매수수료','실수령매출','관리','자료원본','원본순번','수령일','메모'];
+const NUMC=['수량','단가','총금액','판매수수료','실수령매출'];
+const $=id=>document.getElementById(id),F=n=>Math.round(n).toLocaleString('ko-KR');
+const M=n=>{const a=Math.abs(n);return(n<0?'-':'')+(a>=1e8?(a/1e8).toFixed(2)+'억':a>=1e4?F(a/1e4)+'만':F(a))};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const say=t=>$('msg').textContent=t;
+const S={rows:[],base:{},pend:null};
+const cfg=()=>{try{return JSON.parse(localStorage.getItem('gh')||'{}')}catch(e){return{}}};
+const last=()=>S.rows.reduce((m,r)=>r.완료일>m?r.완료일:m,'');
+
+/* 저장소(IndexedDB) */
+const idb=new Promise((ok,no)=>{const q=indexedDB.open('maple',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=no});
+const kv={get:k=>idb.then(d=>new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result)})),
+set:(k,v)=>idb.then(d=>new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=r}))};
+const save=()=>Promise.all([kv.set('rows',S.rows),kv.set('base',S.base)]);
+
+/* CSV */
+function csvParse(t){const R=[];let r=[],f='',q=false;t=t.replace(/^\uFEFF/,'');
+for(let i=0;i<t.length;i++){const c=t[i];
+if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+else if(c=='"')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'){r.push(f);R.push(r);r=[];f=''}else if(c!='\r')f+=c}
+if(f||r.length){r.push(f);R.push(r)}return R}
+function fromCsv(t){const R=csvParse(t),h=R.shift();
+return R.filter(r=>r[0]&&r.length>=h.length-1).map(r=>{const o={};h.forEach((k,i)=>o[k]=r[i]??'');NUMC.forEach(k=>o[k]=+o[k]||0);return o})}
+function toCsv(){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+return'\uFEFF'+[COLS.join(','),...S.rows.map(r=>COLS.map(c=>q(r[c])).join(','))].join('\n')}
+
+/* 붙여넣기 파서: "2억 9777만 7700" 같은 금액 표기를 숫자로 */
+const num=s=>{let t=0;for(const m of String(s||'').replace(/,/g,'').matchAll(/(\d+)\s*(조|억|만)?/g))t+=+m[1]*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t};
+function parse(text){
+const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];let skip=0;
+const pv=j=>{j--;while(j>=0&&!L[j])j--;return j};
+for(let i=0;i<L.length;i++){
+const m=L[i].match(/^(구매완료|판매완료|판매종료)\s+(\d{4}-\d{2}-\d{2})$/);if(!m)continue;
+let k=i-1;while(k>=0&&i-k<16&&L[k]!=='개당')k--;
+if(k<0||L[k]!=='개당')continue;
+const a=pv(k),b=pv(a);if(a<0||b<0||!/^[\d,]+개$/.test(L[a]))continue;
+if(m[1]==='판매종료'){skip++;continue}
+const nz=[];for(let j=k+1;j<i;j++)if(L[j])nz.push(L[j]);
+out.push({완료일:m[2],품목:L[b],구분:m[1],수량:+L[a].replace(/[,개]/g,''),단가:num(nz[0]),총금액:num(nz[2]),
+수령일:/^\d{4}-\d{2}-\d{2}$/.test(L[i+2]||'')?L[i+2]:m[2]})}
+return{rows:out,skip}}
+
+/* 중복 판정: 같은 완료일·품목·구분·수량·단가의 발생 횟수를 장부와 비교 */
+const key=r=>[r.완료일,r.품목,r.구분,r.수량,r.단가].join('|');
+function analyze(){
+const{rows,skip}=parse($('paste').value);
+const c=new Map();for(const r of S.rows){const k=key(r);c.set(k,(c.get(k)||0)+1)}
+const fresh=[],dup=[];
+for(const r of rows){const k=key(r),n=c.get(k)||0;if(n){c.set(k,n-1);dup.push(r)}else fresh.push(r)}
+S.pend=fresh;$('commit').disabled=!fresh.length;
+if(!rows.length){$('prev').innerHTML='<div class="card dn">거래를 찾지 못했어요. 경매장 거래 기록 화면 전체를 복사했는지 확인하세요.</div>';return}
+const g=new Map();for(const r of fresh){const k=r.품목+'|'+r.구분,o=g.get(k)||{m:r.품목,s:r.구분,n:0,q:0,t:0};o.n++;o.q+=r.수량;o.t+=r.총금액;g.set(k,o)}
+const warn=S.rows.length&&!dup.length?`<div class="card dn">장부와 겹치는 거래가 하나도 없어요. 장부의 마지막 거래일(${last()})과 이번 기록 사이에 빠진 거래가 없는지 확인하세요.</div>`:'';
+$('prev').innerHTML=`<div class="card">거래 ${rows.length}건 인식, 신규 ${fresh.length}건, 이미 있는 거래 ${dup.length}건, 회수(판매종료) ${skip}건 제외</div>${warn}`+
+(fresh.length?`<div class="wrap"><table><tr><th class="l">품목<th class="l">구분<th>건수<th>수량<th>총금액</tr>${[...g.values()].map(o=>`<tr><td class="l">${esc(o.m)}<td class="l">${o.s}<td>${o.n}<td>${F(o.q)}<td>${F(o.t)}</tr>`).join('')}</table></div>`:'')}
+async function commit(){
+const f=S.pend;if(!f||!f.length)return;
+const d=new Date(),z=n=>String(n).padStart(2,'0'),st=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+f.slice().reverse().forEach((r,i)=>{const sell=r.구분==='판매완료',fee=sell?Math.floor(r.총금액*.03):0;
+S.rows.push({ID:`MAPLE_${st}_N${String(i+1).padStart(4,'0')}`,완료일:r.완료일,품목:r.품목,구분:r.구분,수량:r.수량,단가:r.단가,총금액:r.총금액,
+판매수수료:fee,실수령매출:sell?r.총금액-fee:0,관리:MANAGED.includes(r.품목)?'관리':'비관리',자료원본:'웹 붙여넣기 '+st,원본순번:f.length-i,수령일:r.수령일,메모:'웹앱 신규'})});
+const n=f.length;S.pend=null;$('paste').value='';$('prev').innerHTML='';$('commit').disabled=true;
+await save();render();say(`${n}건을 장부에 추가했어요.`);
+if(cfg().token){try{await push();say(`${n}건을 추가하고 GitHub에도 저장했어요.`)}catch(e){say(`${n}건을 추가했지만 GitHub 저장에 실패했어요: ${e.message}`)}}}
+
+/* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
+function hifo(item){
+const b=S.base[item],from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
+const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=0,short=0;
+const idx=[];for(let i=from;i<S.rows.length;i++)if(S.rows[i].품목===item)idx.push(i);
+idx.sort((x,y)=>S.rows[x].완료일<S.rows[y].완료일?-1:S.rows[x].완료일>S.rows[y].완료일?1:x-y);
+for(const i of idx){const r=S.rows[i];
+if(r.구분==='구매완료'){buy+=r.수량;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+r.수량);else{lots.set(r.단가,r.수량);keys.push(r.단가);keys.sort((x,y)=>y-x)}}
+else{sell+=r.수량;let q=r.수량,cost=0;
+while(q>0&&keys.length){const p=keys[0],h=lots.get(p),t=Math.min(q,h);cost+=t*p;q-=t;if(t===h){lots.delete(p);keys.shift()}else lots.set(p,h-t)}
+short+=q;real+=r.실수령매출-cost}}
+let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
+return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,since:b?b.asOf:null}}
+const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
+function inv(reset){
+const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0;
+if(reset||!$('tgt').value)$('tgt').value=localStorage.getItem('t:'+it)||Math.round(avg*1.15/100)*100||'';
+const T=+$('tgt').value||0,pf=T*r.qty*.97-r.cost,rt=r.cost?pf/r.cost:0,cl=n=>n<0?'dn':'up';
+const c=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
+$('stats').innerHTML=`<div class="stats"><div class="hero"><small>${F(T)}메소에 전량 판매 시 예상 순이익 (수수료 3% 반영)</small><b class="${cl(pf)}">${M(pf)}</b><small>수익률 ${(rt*100).toFixed(2)}%</small></div>`+
+c('보유 수량',F(r.qty))+c('평균 원가',F(avg))+c('총 재고원가',M(r.cost))+
+c(r.since?`실현손익 (기초재고 ${r.since} 이후)`:'실현손익 (장부 전체)',M(r.real),cl(r.real))+c('매수 / 매도 수량',`${F(r.buy)} / ${F(r.sell)}`)+'</div>'+
+(r.short>0?`<p class="dn">재고보다 판매가 ${F(r.short)}개 많아요. 기초재고를 지정하거나 장부에 빠진 매수가 없는지 확인하세요.</p>`:'');
+const w=nice(avg*.05||1),bk=new Map();
+for(const[p,q]of r.lots){const k=Math.ceil(p/w)*w,o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)}
+let cum=0;
+$('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+[...bk].map(([k,o])=>{cum+=o.q;
+return`<tr><td class="l">${F(k-w)} 초과 ~ ${F(k)}<td>${F(o.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(o.c/o.q)}</tr>`}).join('')}
+function led(){
+const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
+$('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
+rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
+function render(){
+$('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
+const on=document.querySelector('section.on').id;if(on==='s-inv')inv();if(on==='s-led')led()}
+
+/* GitHub 저장·불러오기 */
+const gh=(p,o={})=>{const c=cfg();return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}?ref=${c.branch||'main'}`,
+{method:o.method||'GET',headers:{Authorization:'Bearer '+c.token,Accept:o.raw?'application/vnd.github.raw+json':'application/vnd.github+json'},body:o.body})};
+const b64=t=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(new Blob([t]))});
+const dir=()=>(cfg().path||'data/ledger.csv').replace(/[^/]*$/,'');
+async function push(){const c=cfg();
+for(const[p,t]of[[c.path||'data/ledger.csv',toCsv()],[dir()+'base.json',JSON.stringify(S.base)]]){
+const g=await gh(p),sha=g.ok?(await g.json()).sha:undefined;
+const r=await gh(p,{method:'PUT',body:JSON.stringify({message:'장부 업데이트 '+new Date().toISOString().slice(0,16),content:await b64(t),branch:c.branch||'main',sha})});
+if(!r.ok)throw new Error(p+' '+r.status)}}
+async function pull(){const c=cfg();
+const a=await gh(c.path||'data/ledger.csv',{raw:1});if(!a.ok)throw new Error('장부 파일 '+a.status);
+S.rows=fromCsv(await a.text());
+const b=await gh(dir()+'base.json',{raw:1});S.base=b.ok?await b.json():{};await save()}
+
+/* 초기화·이벤트 */
+const opt=a=>a.map(x=>`<option>${esc(x)}</option>`).join('');
+$('item').innerHTML=opt(MANAGED);$('bi').innerHTML=opt(MANAGED);$('lf').innerHTML='<option value="">전체 품목</option>'+opt(MANAGED);
+{const c=cfg();$('c-repo').value=c.repo||'';$('c-branch').value=c.branch||'';$('c-path').value=c.path||'';$('c-token').value=c.token||''}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('.tabs button,section').forEach(e=>e.classList.remove('on'));
+b.classList.add('on');$('s-'+b.dataset.t).classList.add('on');render()});
+$('analyze').onclick=analyze;$('commit').onclick=commit;
+$('item').onchange=()=>inv(true);
+$('tgt').oninput=()=>{localStorage.setItem('t:'+$('item').value,$('tgt').value);inv()};
+$('lf').onchange=led;
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv()],{type:'text/csv'}));a.download=`Maple_운영장부_${S.rows.length}건.csv`;a.click()};
+$('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+if(S.rows.length&&!confirm('현재 장부를 이 파일로 교체할까요? 기초재고 지정도 초기화돼요.'))return;
+S.rows=fromCsv(await f.text());S.base={};await save();render();say(`장부 ${F(S.rows.length)}건을 가져왔어요.`)};
+$('gsave').onclick=()=>{localStorage.setItem('gh',JSON.stringify({repo:$('c-repo').value.trim(),branch:$('c-branch').value.trim(),path:$('c-path').value.trim(),token:$('c-token').value.trim()}));say('설정을 저장했어요.')};
+$('gpush').onclick=async()=>{say('저장하는 중...');try{await push();say('GitHub에 저장했어요.')}catch(e){say('저장 실패: '+e.message)}};
+$('gpull').onclick=async()=>{if(S.rows.length&&!confirm('이 브라우저의 장부를 GitHub 내용으로 교체할까요?'))return;
+say('불러오는 중...');try{await pull();render();say(`장부 ${F(S.rows.length)}건을 불러왔어요.`)}catch(e){say('불러오기 실패: '+e.message)}};
+$('bf').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+const R=csvParse(await f.text()),h=R.shift(),pi=h.indexOf('단가'),qi=['보정후잔여수량','잔여수량','수량'].map(n=>h.indexOf(n)).find(i=>i>=0);
+if(pi<0||qi===undefined)return say('단가와 수량 열을 찾지 못했어요.');
+const lots=R.map(r=>({p:+r[pi],q:+r[qi]})).filter(l=>l.p>0&&l.q>0);
+S.base[$('bi').value]={n:S.rows.length,lots,asOf:last()};await save();
+say(`${$('bi').value}: ${F(lots.reduce((s,l)=>s+l.q,0))}개를 기초재고로 지정했어요. 이후 거래부터 계산해요.`)};
+(async()=>{S.rows=(await kv.get('rows'))||[];S.base=(await kv.get('base'))||{};render()})();
+</script></body></html>
