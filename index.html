@@ -26,6 +26,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .stats div{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
 .stats small{color:var(--mut);display:block;white-space:nowrap}.stats b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats .hero{grid-column:auto}.stats .hero b{font-size:18px}
+.plan-result{grid-template-columns:minmax(280px,1fr);overflow:visible}
+.plan-result .hero{padding:14px 16px;min-height:88px}
+.plan-result .hero small{white-space:normal;line-height:1.4;margin-bottom:6px}
+.plan-result .hero b{font-size:24px}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
@@ -202,7 +206,7 @@ let D=r.cost-thr*r.qty,units=0,C=r.cost;
 for(let i=r.lots.length-1;i>=0&&D>0;i--){const[p,q]=r.lots[i],g=p-pb;if(g<=0)break;
 const t=Math.min(q,Math.ceil(D/g));units+=t;C-=t*g;D-=t*g}
 if(D>0){o.innerHTML='<span class="dn">현재 재고로는 이 조건에서 10% 이익 구간에 도달하지 못해요.</span>';return}
-o.innerHTML=`<div class="stats"><div class="hero"><small>10% 이상 이득이 나려면 회전해야 하는 수량</small><b>${F(units)}개</b></div>`+
+o.innerHTML=`<div class="stats plan-result"><div class="hero"><small>현재 시세를 고려한 최소 회전 수량</small><b>${F(units)}개</b></div>`+
 card('도달 시 평균 매수가',F(C/r.qty))+'</div>'}
 function all(){
 const cl=n=>n<0?'dn':'up',rs=[];let tc=0,tr=0;
