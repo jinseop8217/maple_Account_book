@@ -96,7 +96,7 @@ button.small { padding: 4px 8px; font-size: .8rem; }
 /* 가격 사다리 */
 .ladder { list-style: none; margin: 0; padding: 0; }
 .ladder li {
-  display: grid; grid-template-columns: 5.6rem 1fr 3.4rem; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 5.6rem 1fr 4.8rem; gap: 10px; align-items: center;
   padding: 5px 8px; border-radius: 5px; font-size: .88rem;
 }
 .ladder li.here { background: var(--bg); outline: 1.5px solid var(--accent); }
@@ -106,7 +106,8 @@ button.small { padding: 4px 8px; font-size: .8rem; }
 .ladder .bar { position: absolute; left: 0; top: 3px; height: 10px; background: var(--bar); border-radius: 2px; }
 .ladder li.here .bar { background: var(--accent); }
 .ladder .tick { position: absolute; top: 0; width: 2px; height: 16px; background: var(--sell); }
-.ladder .q { text-align: right; font-weight: 600; }
+.ladder .q { text-align: right; font-weight: 600; line-height: 1.2; }
+.ladder .q small { display: block; font-weight: 400; color: var(--muted); font-size: .72rem; }
 .ladder .note { grid-column: 2 / 4; font-size: .76rem; color: var(--muted); margin-top: -3px; }
 .legend { font-size: .8rem; color: var(--muted); margin-top: 10px; }
 .legend i { display: inline-block; width: 2px; height: 11px; background: var(--sell); vertical-align: -1px; margin-right: 4px; }
@@ -145,7 +146,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
 <div class="wrap">
   <header>
     <h1>평균회귀 매매 도우미</h1>
-    <p>종가 지수를 넣으면 오늘 사고팔 수량을 알려주고, 장부에 기록하면 손익을 계산합니다.</p>
+    <p>종가 지수와 TIGER 200 가격을 넣으면 오늘 사고팔 주수를 알려주고, 장부에 기록하면 손익을 계산합니다.</p>
   </header>
   <div id="monthEnd" class="banner" hidden>월말입니다. ‘점검’ 탭에서 MDD, 손익, 설정을 재검토하세요.</div>
 
@@ -158,10 +159,14 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
           <input id="idx" class="num" type="number" inputmode="decimal" step="any" placeholder="예: 4850">
         </div>
         <div class="field">
-          <label for="hold">현재 보유 수량(주)</label>
-          <input id="hold" class="num" type="number" inputmode="numeric" step="1" min="0" placeholder="비우면 장부 값">
-          <div class="hint" id="ledgerHint"></div>
+          <label for="price">TIGER 200 현재가(원)</label>
+          <input id="price" class="num" type="number" inputmode="decimal" step="any" placeholder="예: 35000">
         </div>
+      </div>
+      <div class="field">
+        <label for="hold">현재 보유 수량(주)</label>
+        <input id="hold" class="num" type="number" inputmode="numeric" step="1" min="0" placeholder="비우면 장부 값" style="max-width:240px">
+        <div class="hint" id="ledgerHint"></div>
       </div>
       <div class="actions">
         <button class="primary" id="calc">매매 수량 계산</button>
@@ -171,9 +176,9 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     </section>
 
     <section class="panel" aria-labelledby="h-ladder">
-      <h2 id="h-ladder">지수별 목표 보유수량</h2>
+      <h2 id="h-ladder">지수별 목표 투자 비중</h2>
       <ol class="ladder" id="ladder"></ol>
-      <div class="legend"><i></i>현재 보유 수량 (계산 후 표시)</div>
+      <div class="legend"><i></i>현재 보유 비중 (계산 후 표시)</div>
     </section>
   </div>
 
@@ -192,7 +197,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <div class="field"><label for="tSide">구분</label>
         <select id="tSide"><option value="buy">매수</option><option value="sell">매도</option></select></div>
       <div class="field"><label for="tQty">수량(주)</label><input id="tQty" class="num" type="number" inputmode="numeric" min="1" step="1"></div>
-      <div class="field"><label for="tPrice">체결 단가</label><input id="tPrice" class="num" type="number" inputmode="decimal" step="any"></div>
+      <div class="field"><label for="tPrice">체결 단가(TIGER 200, 원)</label><input id="tPrice" class="num" type="number" inputmode="decimal" step="any"></div>
     </div>
     <div class="actions"><button class="primary" id="addTrade">장부에 추가</button></div>
     <div class="hint">이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요.</div>
@@ -202,7 +207,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
   <section class="panel tabpanel" id="tab-profit" hidden>
     <h2>손익 현황</h2>
     <div class="field" style="max-width:260px">
-      <label for="pPrice">평가 기준 현재가</label>
+      <label for="pPrice">TIGER 200 현재가(평가 기준)</label>
       <input id="pPrice" class="num" type="number" inputmode="decimal" step="any">
     </div>
     <div class="stats" id="profitStats"></div>
@@ -226,7 +231,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <button class="primary" id="saveSettings">설정 저장</button>
       <button id="resetSettings">기본값으로</button>
     </div>
-    <div class="hint">투자금 상한·예비자금·총 운용 자금의 기본값은 예시입니다. 본인 금액으로 바꿔주세요. 기준점 위쪽의 매도 단계 수량은 (기준점 보유수량 − 잔여 수량) ÷ 단계 수로 자동 계산됩니다.</div>
+    <div class="hint">비중은 ‘투자금 100%의 금액’(기본 500만원) 대비 %입니다. 기준점 위쪽의 매도 단계는 (기준점 비중 − 잔여 비중) ÷ 단계 수로 자동 계산됩니다. 투자금 상한·예비자금·총 운용 자금의 기본값은 예시이니 본인 금액으로 바꿔주세요.</div>
   </section>
 
   <section class="panel tabpanel" id="tab-backup" hidden>
@@ -247,20 +252,20 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
 <script>
 "use strict";
 const DEFAULTS = {
-  base: 5000, step: 100, lot: 10, base_hold: 100, keep_hold: 10,
+  base: 5000, base_budget: 5000000, step: 100, lot: 10, base_hold: 100, keep_hold: 10,
   buy_floor: 4500, cash_first: 5500, sell_all: 6000,
   max_daily_buy: 20, rebuy_gap: 100,
   trend_window: 60, trend_min_days: 20, trend_threshold: 0.03, trend_factor: 0.5,
-  total_capital: 1500000, max_invest: 800000, cash_reserve: 500000, mdd_alert: 10
+  total_capital: 10000000, max_invest: 7500000, cash_reserve: 2500000, mdd_alert: 10
 };
 const LABELS = {
-  base: "기준점", step: "매매 간격(포인트)", lot: "매수 1단계 수량(주)",
-  base_hold: "기준점 목표 보유수량(주)", keep_hold: "5,500 이상 잔여 수량(주)",
+  base: "기준점(지수)", base_budget: "투자금 100%의 금액(원)", step: "매매 간격(포인트)",
+  lot: "매수 1단계(%p)", base_hold: "기준점 목표 비중(%)", keep_hold: "5,500 이상 잔여 비중(%)",
   buy_floor: "신규 매수 중단 지수", cash_first: "현금화 우선 지수", sell_all: "전량 매도 지수",
-  max_daily_buy: "하루 최대 매수(주)", rebuy_gap: "재매수 조건(직전 매도가 대비 하락 포인트)",
+  max_daily_buy: "하루 최대 매수(투자금 대비 %)", rebuy_gap: "재매수 조건(직전 매도 시점 대비 지수 하락 포인트)",
   trend_window: "추세 이동평균 기간(기록 수)", trend_min_days: "추세 판단 최소 기록 수",
   trend_threshold: "하락 추세 기준(이동평균 대비 비율)", trend_factor: "하락 추세 시 매수 배율",
-  total_capital: "총 운용 자금", max_invest: "투자금 상한", cash_reserve: "현금 예비자금",
+  total_capital: "총 운용 자금(원)", max_invest: "투자금 상한(원)", cash_reserve: "현금 예비자금(원)",
   mdd_alert: "MDD 경고 기준(%)"
 };
 const KEY = "mean-reversion-ledger-v1";
@@ -274,12 +279,12 @@ function load() {
 function normalize(d) {
   const out = {};
   out.settings = Object.assign({}, DEFAULTS, d.settings || {});
-  // 버전 2: 예전 기본값(60주 등)이 그대로 저장돼 있으면 새 기본값으로 교체
-  if ((d.version || 1) < 2) {
-    const OLD = { base_hold: 60, total_capital: 1000000, max_invest: 600000, cash_reserve: 300000 };
-    for (const k of Object.keys(OLD)) if (out.settings[k] === OLD[k]) out.settings[k] = DEFAULTS[k];
+  // 버전 3: 예전 기본값이 그대로 저장돼 있으면 새 기본값으로 교체
+  if ((d.version || 1) < 3) {
+    const OLD = { base_hold: [60], total_capital: [1000000, 1500000], max_invest: [600000, 800000], cash_reserve: [300000, 500000] };
+    for (const k of Object.keys(OLD)) if (OLD[k].includes(out.settings[k])) out.settings[k] = DEFAULTS[k];
   }
-  out.version = 2;
+  out.version = 3;
   out.trades = (Array.isArray(d.trades) ? d.trades : []).filter(t =>
     t && (t.side === "buy" || t.side === "sell") && t.qty > 0 && isFinite(t.price) && typeof t.date === "string");
   out.closes = (Array.isArray(d.closes) ? d.closes : []).filter(c => c && isFinite(c.index) && typeof c.date === "string");
@@ -349,30 +354,50 @@ function downtrend(index, s, today) {
   const ma = prices.reduce((a, b) => a + b, 0) / prices.length;
   return { down: index < ma * (1 - s.trend_threshold), ma };
 }
-function makeSignal(index, holdings) {
+function makeSignal(index, holdings, price) {
   const s = data.settings, trades = data.trades, today = todayStr();
+  const budget = s.base_budget;
+  const won = x => fmt(Math.round(x)) + "원";
   const { avg } = replay(trades);
-  const target = targetHolding(index, s);
-  const diff = target - holdings;
+  const targetPct = targetHolding(index, s);
+  const targetAmt = budget * targetPct / 100;
+  const curVal = holdings * price;
+  const curPct = curVal / budget * 100;
+  const diffAmt = targetAmt - curVal;
   const notes = [];
   let action = "wait", qty = 0;
 
-  if (diff < 0) {
-    action = "sell"; qty = Math.min(-diff, holdings);
-    if (index >= s.sell_all) notes.push(fmt(s.sell_all) + " 이상: 전량 매도");
-    else if (index >= s.cash_first) notes.push(fmt(s.cash_first) + " 이상: 현금화 우선, " + s.keep_hold + "주만 남김");
-    else notes.push("목표 보유수량보다 많이 보유 중");
-  } else if (diff > 0) {
+  if (diffAmt < 0) {
+    action = "sell";
+    if (targetPct === 0) {
+      qty = holdings;
+      notes.push(fmt(s.sell_all) + " 이상: 전량 매도");
+    } else {
+      const raw = -diffAmt / price;
+      qty = Math.min(holdings, Math.floor(raw));
+      notes.push("줄일 금액 " + won(-diffAmt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → 소수점 버림 " + qty + "주");
+      if (index >= s.cash_first) notes.push(fmt(s.cash_first) + " 이상: 현금화 우선, 목표 비중 " + s.keep_hold + "%만 남김");
+      else notes.push("현재 비중이 목표 비중보다 높음");
+    }
+  } else if (diffAmt > 0) {
     let blocked = null;
     const last = trades[trades.length - 1];
+    const gapRatio = s.rebuy_gap / s.base;
     if (index >= s.cash_first) blocked = fmt(s.cash_first) + " 이상: 신규 매수 금지 (현금화 우선, 추격 매수 금지)";
     else if (index < s.buy_floor) blocked = fmt(s.buy_floor) + " 미만: 신규 매수 중단";
-    else if (last && last.side === "sell" && index > last.price - s.rebuy_gap)
-      blocked = "재매수 대기: 직전 매도가 " + fmt(last.price) + " 대비 " + fmt(s.rebuy_gap) + "p 이상 하락해야 함";
+    else if (last && last.side === "sell" && price > last.price * (1 - gapRatio))
+      blocked = "재매수 대기: 직전 매도가 " + fmt(last.price) + "원 대비 " + (gapRatio * 100).toFixed(1) + "% 이상 하락(" + fmt(Math.floor(last.price * (1 - gapRatio))) + "원 이하)해야 함";
     if (blocked) notes.push(blocked);
     else {
-      qty = Math.min(diff, Math.floor(s.max_daily_buy));
-      if (qty < diff) notes.push("분할 매수: 하루 최대 " + s.max_daily_buy + "주 (남은 " + (diff - qty) + "주는 다음 날 이후)");
+      let amt = diffAmt;
+      const dailyCap = budget * s.max_daily_buy / 100;
+      if (amt > dailyCap) {
+        notes.push("분할 매수: 하루 최대 " + s.max_daily_buy + "%(" + won(dailyCap) + ")까지, 남은 " + won(diffAmt - dailyCap) + "은 다음 날 이후");
+        amt = dailyCap;
+      }
+      const raw = amt / price;
+      qty = Math.floor(raw);
+      notes.push("매수 금액 " + won(amt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → 소수점 버림 " + qty + "주");
       const tr = downtrend(index, s, today);
       if (tr.down === null) notes.push("추세 판단 데이터 부족: 종가 기록이 " + s.trend_min_days + "개 이상 쌓이면 자동 적용");
       else if (tr.down) {
@@ -380,25 +405,26 @@ function makeSignal(index, holdings) {
         notes.push("장기 하락 추세(이동평균 " + fmt(tr.ma) + "): 매수 " + qty + "주 → " + reduced + "주로 축소");
         qty = reduced;
       }
-      const invested = holdings * (avg > 0 ? avg : index);
-      const budget = Math.min(s.max_invest - invested, s.total_capital - s.cash_reserve - invested);
-      const maxQ = Math.floor(Math.max(0, budget) / index);
+      const invested = holdings * (avg > 0 ? avg : price);
+      const room = Math.min(s.max_invest - invested, s.total_capital - s.cash_reserve - invested);
+      const maxQ = Math.floor(Math.max(0, room) / price);
       if (qty > maxQ) { notes.push("투자금 상한/예비자금 제한: " + qty + "주 → " + maxQ + "주로 축소"); qty = maxQ; }
       if (qty > 0) action = "buy";
     }
-  } else notes.push("목표 보유수량과 같아 매매할 것이 없습니다");
+  } else notes.push("목표 비중과 같아 매매할 것이 없습니다");
   if (qty <= 0) { action = "wait"; qty = 0; }
-  return { action, qty, target, notes };
+  return { action, qty, targetPct, targetAmt, curPct, curVal, tradeAmt: qty * price, notes };
 }
 
 /* ---------- MDD ---------- */
 function calcMDD() {
   const s = data.settings;
-  if (!data.closes.length) return null;
+  const pts = data.closes.filter(c => c.price > 0);
+  if (!pts.length) return null;
   let peak = s.total_capital, mdd = 0, trough = null;
-  for (const c of data.closes) {
+  for (const c of pts) {
     const r = replay(data.trades, c.date);
-    const eq = s.total_capital + r.realized + r.qty * (c.index - r.avg);
+    const eq = s.total_capital + r.realized + r.qty * (c.price - r.avg);
     if (eq > peak) peak = eq;
     const dd = peak ? (peak - eq) / peak * 100 : 0;
     if (dd > mdd) { mdd = dd; trough = c.date; }
@@ -409,27 +435,27 @@ function calcMDD() {
 /* ---------- 화면: 신호 ---------- */
 let lastSignal = null;
 function ledgerQty() { return replay(data.trades).qty; }
-function refreshHint() {
-  const q = ledgerQty();
-  $("ledgerHint").textContent = "장부상 보유: " + fmt(q) + "주";
-}
-function readIndex() {
-  const v = parseFloat($("idx").value);
-  if (!isFinite(v) || v <= 0) { toast("오늘 종가 지수를 입력하세요."); $("idx").focus(); return null; }
+function refreshHint() { $("ledgerHint").textContent = "장부상 보유: " + fmt(ledgerQty()) + "주"; }
+function readNum(id, msg) {
+  const v = parseFloat($(id).value);
+  if (!isFinite(v) || v <= 0) { toast(msg); $(id).focus(); return null; }
   return v;
 }
 function calc() {
-  const index = readIndex(); if (index === null) return;
+  const index = readNum("idx", "오늘 종가 지수를 입력하세요."); if (index === null) return;
+  const price = readNum("price", "TIGER 200 현재가를 입력하세요."); if (price === null) return;
   const raw = $("hold").value.trim();
   const lq = ledgerQty();
   const holdings = raw === "" ? lq : Math.max(0, Math.floor(Number(raw)));
-  const sig = makeSignal(index, holdings);
-  lastSignal = { index, holdings, sig };
+  const sig = makeSignal(index, holdings, price);
+  lastSignal = { index, price, holdings, sig };
   const label = { buy: "매수", sell: "매도", wait: "관망" }[sig.action];
+  const won = x => fmt(Math.round(x)) + "원";
   let html = '<div class="verdict ' + sig.action + ' num">' + (sig.action === "wait" ? "오늘은 매매 없음" : label + " " + fmt(sig.qty) + "주") + "</div>";
-  html += '<div class="sub num">지수 ' + fmt(index) + " · 보유 " + fmt(holdings) + "주 · 목표 " + fmt(sig.target) + "주";
-  if (sig.action !== "wait") html += " · 예상 금액 약 " + fmt(sig.qty * index) + "원";
+  html += '<div class="sub num">지수 ' + fmt(index) + " · TIGER 200 " + fmt(price) + "원";
+  if (sig.action !== "wait") html += " · " + label + " 금액 약 " + won(sig.tradeAmt);
   html += "</div>";
+  html += '<div class="sub num">목표 비중 ' + sig.targetPct + "% (" + won(sig.targetAmt) + ") · 현재 비중 " + sig.curPct.toFixed(1) + "% (" + won(sig.curVal) + ", " + fmt(holdings) + "주)</div>";
   if (raw !== "" && holdings !== lq) html += '<div class="sub">장부(' + fmt(lq) + "주)와 달라 입력하신 수량 기준으로 계산했습니다.</div>";
   if (sig.notes.length) html += '<ul class="notes">' + sig.notes.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>";
   if (sig.action !== "wait") html += '<div class="actions" style="margin-top:12px"><button id="toLedger">체결했다면 장부에 기록</button></div>';
@@ -437,23 +463,24 @@ function calc() {
   const b = $("toLedger");
   if (b) b.addEventListener("click", () => {
     showTab("ledger");
-    $("tSide").value = sig.action; $("tQty").value = sig.qty; $("tPrice").value = index; $("tDate").value = todayStr();
+    $("tSide").value = sig.action; $("tQty").value = sig.qty; $("tPrice").value = price; $("tDate").value = todayStr();
     $("tQty").focus();
   });
-  renderLadder(index, holdings);
+  renderLadder(index, sig.curPct);
 }
 function saveClose() {
-  const index = readIndex(); if (index === null) return;
+  const index = readNum("idx", "오늘 종가 지수를 입력하세요."); if (index === null) return;
+  const price = parseFloat($("price").value);
   const d = todayStr();
   data.closes = data.closes.filter(c => c.date !== d);
-  data.closes.push({ date: d, index });
+  data.closes.push(isFinite(price) && price > 0 ? { date: d, index, price } : { date: d, index });
   data.closes.sort((a, b) => a.date < b.date ? -1 : 1);
-  save(); toast("오늘(" + d + ") 종가 " + fmt(index) + " 기록했습니다.");
+  save(); toast("오늘(" + d + ") 종가를 기록했습니다." + (isFinite(price) && price > 0 ? "" : " TIGER 200 가격이 없으면 MDD 계산에서 제외됩니다."));
   renderAll();
 }
 
 /* ---------- 화면: 사다리 ---------- */
-function renderLadder(index, holdings) {
+function renderLadder(index, curPct) {
   const s = data.settings;
   const rows = [];
   rows.push({ key: "top", label: fmt(s.sell_all) + " 이상", target: 0, note: "전량 매도 · 매수 금지" });
@@ -471,11 +498,12 @@ function renderLadder(index, holdings) {
   $("ladder").innerHTML = rows.map(r => {
     const here = r.key === hereKey;
     const w = r.target / maxT * 100;
-    const tick = here && isFinite(holdings) ? '<span class="tick" style="left:' + Math.min(100, holdings / maxT * 100) + '%"></span>' : "";
+    const tick = here && isFinite(curPct) ? '<span class="tick" style="left:' + Math.min(100, Math.max(0, curPct / maxT * 100)) + '%"></span>' : "";
+    const man = fmt(Math.round(r.target * s.base_budget / 100 / 10000)) + "만원";
     return '<li class="' + (here ? "here" : "") + '"' + (here ? ' aria-current="true"' : "") + '>' +
       '<span class="p num">' + esc(r.label) + "</span>" +
       '<span class="track"><span class="bar" style="width:' + w + '%"></span>' + tick + "</span>" +
-      '<span class="q num">' + fmt(r.target) + "주</span>" +
+      '<span class="q num">' + fmt(r.target) + "%<small>" + man + "</small></span>" +
       (r.note ? '<span class="note">' + esc(r.note) + "</span>" : "") + "</li>";
   }).join("");
 }
@@ -517,7 +545,8 @@ function addTrade() {
 function stat(label, value, c) { return '<div class="stat"><span>' + esc(label) + '</span><b class="num ' + (c || "") + '">' + value + "</b></div>"; }
 function renderProfit() {
   const r = replay(data.trades);
-  const last = data.closes.length ? data.closes[data.closes.length - 1].index : null;
+  const withPrice = data.closes.filter(c => c.price > 0);
+  const last = withPrice.length ? withPrice[withPrice.length - 1].price : null;
   const inp = $("pPrice");
   if (inp.value === "" && last !== null) inp.value = last;
   const price = parseFloat(inp.value);
@@ -562,6 +591,7 @@ function saveSettings() {
     if (!isFinite(v)) { toast(LABELS[k] + " 값을 확인하세요."); return; }
     next[k] = v;
   }
+  if (!(next.base_budget > 0)) { toast("투자금 100%의 금액을 확인하세요."); return; }
   if (next.buy_floor >= next.base || next.cash_first <= next.base || next.sell_all <= next.cash_first || next.step <= 0) {
     toast("지수 순서를 확인하세요: 매수 중단 < 기준점 < 현금화 < 전량 매도"); return;
   }
@@ -595,13 +625,16 @@ function showTab(name) {
 function renderAll() {
   refreshHint(); renderLedger(); renderProfit(); renderReview();
   const idx = parseFloat($("idx").value);
-  if (lastSignal) renderLadder(lastSignal.index, lastSignal.holdings);
+  if (lastSignal) renderLadder(lastSignal.index, lastSignal.sig.curPct);
   else renderLadder(isFinite(idx) ? idx : NaN, NaN);
 }
 function init() {
   $("tDate").value = todayStr();
-  const last = data.closes.length ? data.closes[data.closes.length - 1].index : null;
-  if (last !== null) $("idx").value = last;
+  if (data.closes.length) {
+    const lc = data.closes[data.closes.length - 1];
+    $("idx").value = lc.index;
+    if (lc.price > 0) $("price").value = lc.price;
+  }
   const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   $("monthEnd").hidden = now.getDate() < end - 2;
   renderSettings(); renderAll();
@@ -610,6 +643,7 @@ function init() {
   $("saveClose").addEventListener("click", saveClose);
   $("idx").addEventListener("keydown", e => { if (e.key === "Enter") calc(); });
   $("hold").addEventListener("keydown", e => { if (e.key === "Enter") calc(); });
+  $("price").addEventListener("keydown", e => { if (e.key === "Enter") calc(); });
   $("addTrade").addEventListener("click", addTrade);
   $("pPrice").addEventListener("input", renderProfit);
   $("saveSettings").addEventListener("click", saveSettings);
