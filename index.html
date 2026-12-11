@@ -101,6 +101,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </main>
 <script>
 const MANAGED=['대형 보스 명예의 훈장','주문의 흔적','코어 젬스톤','순백의 주문서 10%','이노센트 주문서 50%','어센틱심볼 : 카르시온 교환권','어센틱심볼 : 아르테리아 교환권','그랜드 어센틱심볼: 탈라하트 교환권','그랜드 어센틱심볼: 기어드락 교환권','어센틱심볼 : 도원경 교환권','유니온 명예의 훈장'];
+const HIDE=['그랜드 어센틱심볼: 기어드락 교환권','어센틱심볼 : 도원경 교환권'],SHOWN=MANAGED.filter(x=>!HIDE.includes(x));
 const COLS=['ID','완료일','품목','구분','수량','단가','총금액','판매수수료','실수령매출','관리','자료원본','원본순번','수령일','메모'];
 const NUMC=['수량','단가','총금액','판매수수료','실수령매출'];
 const $=id=>document.getElementById(id),F=n=>Math.round(n).toLocaleString('ko-KR');
@@ -262,7 +263,7 @@ if(D>0){o.innerHTML='<span class="dn">현재 재고로는 이 조건에서 10% �
 o.innerHTML=`<div class="stats plan-result"><div class="hero"><small>현재 시세를 고려한 최소 회전 수량</small><b>${F(units)}개</b></div>`+
 card('도달 시 평균 매수가',F(C/r.qty))+'</div>'}
 function all(){
-const cl=n=>n<0?'dn':'up',rs=[],HIDE=['그랜드 어센틱심볼: 기어드락 교환권','어센틱심볼 : 도원경 교환권'];let tc=0,tr=0;
+const cl=n=>n<0?'dn':'up',rs=[];let tc=0,tr=0;
 for(const it of MANAGED){const r=hifo(it);if(r.qty||r.buy||r.sell)rs.push({it,r})}
 rs.sort((a,b)=>b.r.real-a.r.real);
 for(const x of rs)tr+=x.r.real;
@@ -295,7 +296,7 @@ const b=await gh(dir()+'base.json',{raw:1});S.base=b.ok?await b.json():{};await 
 
 /* 초기화·이벤트 */
 const opt=a=>a.map(x=>`<option>${esc(x)}</option>`).join('');
-$('item').innerHTML=opt(MANAGED);$('bi').innerHTML=opt(MANAGED);$('il').innerHTML=opt(MANAGED);$('lf').innerHTML='<option value="">전체 품목</option>'+opt(MANAGED);
+$('item').innerHTML=opt(SHOWN);$('bi').innerHTML=opt(SHOWN);$('il').innerHTML=opt(MANAGED);$('lf').innerHTML='<option value="">전체 품목</option>'+opt(MANAGED);
 {const c=cfg();$('c-repo').value=c.repo||'';$('c-branch').value=c.branch||'';$('c-path').value=c.path||'';$('c-token').value=c.token||''}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
 document.querySelectorAll('.tabs button,section').forEach(e=>e.classList.remove('on'));
