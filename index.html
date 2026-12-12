@@ -53,12 +53,12 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <section id="s-all">
 <div id="allsum"></div>
 <div class="wrap"><table id="allt"></table></div>
-<p class="mut">실제로 판매해서 번 실현손익이 큰 순서예요. 실현손익은 판매 대금에서 수수료 3%와 HIFO 원가를 뺀 값이고, 팔지 않은 재고의 예상 이익은 넣지 않아요. 별표(*)가 붙은 품목은 재고보다 판매 기록이 많아서 부족분을 매수단가 평균으로 보정한 품목이에요. 관리하지 않는 품목(기어드락, 도원경)은 표에서 숨기고 총 실현손익에만 포함해요.</p>
+<p class="mut">실제로 판매해서 번 실현손익이 큰 순서예요. 실현손익은 판매 대금에서 수수료 3%와 HIFO 원가를 뺀 값이고, 팔지 않은 재고의 예상 이익은 넣지 않아요. 별표(*)가 붙은 품목은 판매가 매수보다 많아서(재고 부족) 그 수량을 매수단가 평균으로 보정한 품목이에요. 관리하지 않는 품목(기어드락, 도원경)은 표와 총계에서 제외해요.</p>
 </section>
 
 <section id="s-inv">
 <div class="row"><select id="item"></select>
-<label><input type="checkbox" id="rot"> 현재 시세가 기존 매수가와 달라요 (판매 후 저가 재매수로 평균 매수가 낮추기)</label></div>
+<label><input type="checkbox" id="rot"> 현재 시세와 괴리 발생</label></div>
 <div id="stats"></div>
 <div id="sell" class="card">
 <b>매도가 계산</b>
@@ -204,23 +204,27 @@ const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=0,tot=0,bq=0,
 for(const[p,q]of lots){tot+=q;bq+=q;bc+=p*q}
 const idx=[];for(let i=from;i<S.rows.length;i++)if(S.rows[i].품목===item)idx.push(i);
 idx.sort((x,y)=>{const a=S.rows[x],b=S.rows[y];return a.완료일<b.완료일?-1:a.완료일>b.완료일?1:a.구분===b.구분?x-y:a.구분==='구매완료'?-1:1});
-const bl=[],sh=[];let zd=b?b.asOf:(idx.length?S.rows[idx[0]].완료일:'');
+const bl=[],debts=[];let zd=b?b.asOf:(idx.length?S.rows[idx[0]].완료일:'');
 for(const i of idx){const r=S.rows[i];
-if(r.구분==='구매완료'){buy+=r.수량;tot+=r.수량;bq+=r.수량;bc+=r.수량*r.단가;bl.push(r);
-if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+r.수량);else{lots.set(r.단가,r.수량);keys.push(r.단가);keys.sort((x,y)=>y-x)}}
+if(r.구분==='구매완료'){buy+=r.수량;bq+=r.수량;bc+=r.수량*r.단가;bl.push(r);
+/* 먼저 기록된 부족 판매가 있으면, 이 매수가 그 판매의 실제 원가가 된다 */
+let n=r.수량;
+while(n>0&&debts.length){const d=debts[0],t=Math.min(n,d.q),rv=d.rev*t/d.q;real+=rv-t*r.단가;d.rev-=rv;d.q-=t;n-=t;if(d.q===0)debts.shift()}
+if(n>0){tot+=n;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+n);else{lots.set(r.단가,n);keys.push(r.단가);keys.sort((x,y)=>y-x)}}}
 else{sell+=r.수량;let q=r.수량,cost=0;
 while(q>0&&keys.length){const p=keys[0],h=lots.get(p),t=Math.min(q,h);cost+=t*p;q-=t;tot-=t;if(t===h){lots.delete(p);keys.shift()}else lots.set(p,h-t)}
-if(q>0)sh.push({q,zd});
-real+=r.실수령매출-cost;
+const m=r.수량-q;
+real+=r.실수령매출*m/r.수량-cost;
+if(q>0)debts.push({q,rev:r.실수령매출*q/r.수량,zd,d:r.완료일});
 if(tot===0)zd=r.완료일}}
-/* 부족분 보정: 재고가 0이던 날부터 장부 끝까지의 '매수단가' 평균만 사용 (판매단가는 쓰지 않음) */
+/* 끝까지 메워지지 않은 부족분만: 재고가 0이던 날부터 장부 끝까지의 '매수단가' 평균으로 원가 보정 (판매단가는 쓰지 않음) */
 const wc=new Map(),avgFrom=d=>{if(wc.has(d))return wc.get(d);let q=0,c=0;
 for(const r of bl)if(r.완료일>=d){q+=r.수량;c+=r.수량*r.단가}
 if(!q){q=bq;c=bc}const v=q?c/q:0;wc.set(d,v);return v};
-let short=0,sc=0,sf='';
-for(const s of sh){const e=avgFrom(s.zd);short+=s.q;sc+=s.q*e;real-=s.q*e;if(!sf)sf=s.zd}
+let short=0,sc=0,sf='',sa='';
+for(const d of debts){const e=avgFrom(d.zd);short+=d.q;sc+=d.q*e;real+=d.rev-d.q*e;if(!sf){sf=d.zd;sa=d.d}}
 let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
-return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,noBuy:short>0&&!bq,since:b?b.asOf:null}}
+return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,shortAt:sa,noBuy:short>0&&!bq,since:b?b.asOf:null}}
 const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 function inv(reset){
@@ -228,7 +232,7 @@ const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1
 if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||''}
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>최소 매도가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
-card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">재고보다 판매가 ${F(r.short)}개 많아요. 재고가 0이던 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 부족분의 원가를 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 해당 기간의 매수 내역이 장부에 추가되면 자동으로 실제 매수가가 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
+card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
 plan(r,avg);sellcalc(r,avg);
 const w=nice(avg*.05||1),bk=new Map();
 const lowLimit=it==='순백의 주문서 10%'?1500000:it==='대형 보스 명예의 훈장'?900000:0;
@@ -264,11 +268,11 @@ o.innerHTML=`<div class="stats plan-result"><div class="hero"><small>현재 시�
 card('도달 시 평균 매수가',F(C/r.qty))+'</div>'}
 function all(){
 const cl=n=>n<0?'dn':'up',rs=[];let tc=0,tr=0;
-for(const it of MANAGED){const r=hifo(it);if(r.qty||r.buy||r.sell)rs.push({it,r})}
+for(const it of SHOWN){const r=hifo(it);if(r.qty||r.buy||r.sell)rs.push({it,r})}
 rs.sort((a,b)=>b.r.real-a.r.real);
 for(const x of rs)tr+=x.r.real;
-const body=rs.filter(x=>!HIDE.includes(x.it)).map(({it,r},k)=>{tc+=r.cost;
-return`<tr><td>${k+1}<td class="l">${esc(it)}${r.short?` <span class="mut" title="판매가 재고보다 ${F(r.short)}개 많아 매수단가 평균으로 보정했어요">*</span>`:''}<td class="${cl(r.real)}">${M(r.real)}<td>${F(r.qty)}<td>${F(r.qty?r.cost/r.qty:0)}<td>${M(r.cost)}</tr>`}).join('');
+const body=rs.map(({it,r},k)=>{tc+=r.cost;
+return`<tr><td>${k+1}<td class="l">${esc(it)}${r.short?` <span class="mut" title="판매가 매수보다 ${F(r.short)}개 많아 매수단가 평균으로 보정했어요">*</span>`:''}<td class="${cl(r.real)}">${M(r.real)}<td>${F(r.qty)}<td>${F(r.qty?r.cost/r.qty:0)}<td>${M(r.cost)}</tr>`}).join('');
 $('allt').innerHTML='<tr><th>순위<th class="l">품목<th>실현손익<th>보유 수량<th>평균 매수가<th>총 재고원가</tr>'+body;
 $('allsum').innerHTML=`<div class="stats sum"><div class="hero"><small>총 실현손익 (실제 판매 내역 기준)</small><b class="${cl(tr)}">${M(tr)}</b></div>`+card('총 재고원가',M(tc))+'</div>'}
 function led(){
