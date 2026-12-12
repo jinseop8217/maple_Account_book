@@ -40,7 +40,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </style></head><body><main>
 <header><h1>경매장 장부</h1><span id="sum" class="mut"></span></header>
 <div class="tabs">
-<button data-t="paste" class="on">붙여넣기</button><button data-t="all">전체 현황</button><button data-t="inv">재고·손익</button><button data-t="led">장부</button><button data-t="set">설정</button>
+<button data-t="paste" class="on">붙여넣기</button><button data-t="all">전체 현황</button><button data-t="inv">재고·손익</button><button data-t="led">장부</button><button data-t="aud">재고 실사</button><button data-t="set">설정</button>
 </div>
 
 <section id="s-paste" class="on">
@@ -86,6 +86,11 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <button class="b" id="madd">추가</button></div></div>
 <div class="wrap"><table id="lt"></table></div>
 <p class="mut">최근 150건만 보여줘요. 누락분을 추가하면 날짜순으로 다시 계산돼요. 기초재고를 지정한 품목은 지정한 뒤에 추가된 거래만 재고 계산에 반영돼요.</p>
+</section>
+
+<section id="s-aud">
+<p class="mut">게임 인벤토리에 실제로 있는 개수를 입력하고 "기준점 설정"을 누르면, 그 시점의 재고를 새 출발점으로 삼아요. 이후 거래부터 이 재고에서 이어서 계산하고, 기준점 이전의 실현손익은 그대로 유지돼요. 계산상 재고보다 실제가 적으면 가장 비싸게 산 재고(HIFO)부터 빼고, 많으면 부족한 만큼을 입력한 단가(비우면 평균 매수가)로 채워요.</p>
+<div class="wrap"><table id="audt"></table></div>
 </section>
 
 <section id="s-set">
@@ -200,7 +205,7 @@ await done(`${it} ${k} ${F(q)}개를 장부에 추가했어요.`)}
 /* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
 function hifo(item){
 const b=S.base[item],from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
-const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=0,tot=0,bq=0,bc=0;
+const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=b&&b.carry||0,tot=0,bq=0,bc=0;
 for(const[p,q]of lots){tot+=q;bq+=q;bc+=p*q}
 const idx=[];for(let i=from;i<S.rows.length;i++)if(S.rows[i].품목===item)idx.push(i);
 idx.sort((x,y)=>{const a=S.rows[x],b=S.rows[y];return a.완료일<b.완료일?-1:a.완료일>b.완료일?1:a.구분===b.구분?x-y:a.구분==='구매완료'?-1:1});
@@ -224,7 +229,7 @@ if(!q){q=bq;c=bc}const v=q?c/q:0;wc.set(d,v);return v};
 let short=0,sc=0,sf='',sa='';
 for(const d of debts){const e=avgFrom(d.zd);short+=d.q;sc+=d.q*e;real+=d.rev-d.q*e;if(!sf){sf=d.zd;sa=d.d}}
 let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
-return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,shortAt:sa,noBuy:short>0&&!bq,since:b?b.asOf:null}}
+return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,shortAt:sa,noBuy:short>0&&!bq,since:b&&b.carry===undefined?b.asOf:null}}
 const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 function inv(reset){
@@ -275,13 +280,27 @@ const body=rs.map(({it,r},k)=>{tc+=r.cost;
 return`<tr><td>${k+1}<td class="l">${esc(it)}${r.short?` <span class="mut" title="판매가 매수보다 ${F(r.short)}개 많아 매수단가 평균으로 보정했어요">*</span>`:''}<td class="${cl(r.real)}">${M(r.real)}<td>${F(r.qty)}<td>${F(r.qty?r.cost/r.qty:0)}<td>${M(r.cost)}</tr>`}).join('');
 $('allt').innerHTML='<tr><th>순위<th class="l">품목<th>실현손익<th>보유 수량<th>평균 매수가<th>총 재고원가</tr>'+body;
 $('allsum').innerHTML=`<div class="stats sum"><div class="hero"><small>총 실현손익 (실제 판매 내역 기준)</small><b class="${cl(tr)}">${M(tr)}</b></div>`+card('총 재고원가',M(tc))+'</div>'}
+const avgBuy=it=>{let q=0,c=0;for(const r of S.rows)if(r.품목===it&&r.구분==='구매완료'){q+=r.수량;c+=r.수량*r.단가}return q?c/q:0};
+function aud(){
+$('audt').innerHTML='<tr><th class="l">품목<th>계산상 재고<th>평균 매수가<th>실제 재고<th>차이<th>부족분 단가(선택)<th><th class="l">현재 기준일</tr>'+
+SHOWN.map(it=>{const r=hifo(it),b=S.base[it],avg=r.qty?r.cost/r.qty:0;
+return`<tr data-it="${esc(it)}" data-q="${r.qty}"><td class="l">${esc(it)}<td>${F(r.qty)}${r.short?` <span class="dn">(부족 ${F(r.short)})</span>`:''}<td>${F(avg)}<td><input type="number" min="0" class="ai" style="width:110px"><td class="df">-<td><input type="number" min="0" class="ac" style="width:130px" placeholder="평균 매수가"><td><button class="b g ab">기준점 설정</button>${b?' <button class="b g ar">해제</button>':''}<td class="l mut">${b?b.asOf:'-'}</tr>`}).join('')}
+async function applyBase(it,A,uc){
+const r=hifo(it),cur=r.qty,m=new Map(r.lots);
+if(A<cur){let rm=cur-A;for(const p of[...m.keys()].sort((x,y)=>y-x)){const t=Math.min(m.get(p),rm);m.set(p,m.get(p)-t);rm-=t;if(!rm)break}}
+else if(A>cur){const u=Math.round(uc>0?uc:cur?r.cost/cur:(r.shortAvg||avgBuy(it)));
+if(!(u>0))return say('이 품목은 매수 기록이 없어서 부족분 단가를 직접 입력해야 해요.');
+m.set(u,(m.get(u)||0)+A-cur)}
+if(!confirm(`${it}\n계산상 재고 ${F(cur)}개 → 실제 재고 ${F(A)}개로 기준점을 설정할까요?\n이후 거래부터 이 재고에서 이어서 계산해요.`))return;
+S.base[it]={n:S.rows.length,lots:[...m].filter(l=>l[1]>0).map(l=>({p:l[0],q:l[1]})),asOf:last(),carry:r.real};
+await done(`${it}: 실제 재고 ${F(A)}개로 기준점을 설정했어요.`)}
 function led(){
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
 $('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
 rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
 function render(){
 $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
-const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-inv')inv(true);if(on==='s-led')led()}
+const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
 
 /* GitHub 저장·불러오기 */
 const gh=(p,o={})=>{const c=cfg();return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}?ref=${c.branch||'main'}`,
@@ -314,6 +333,10 @@ $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjec
 $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
 if(S.rows.length&&!confirm('현재 장부를 이 파일로 교체할까요? 기초재고 지정도 초기화돼요.'))return;
 S.rows=fromCsv(await f.text());S.base={};await save();render();say(`장부 ${F(S.rows.length)}건을 가져왔어요.`)};
+$('audt').oninput=e=>{if(!e.target.classList.contains('ai'))return;const tr=e.target.closest('tr'),v=e.target.value,d=+v-(+tr.dataset.q);tr.querySelector('.df').textContent=v===''?'-':(d>0?'+':'')+F(d)};
+$('audt').onclick=async e=>{const tr=e.target.closest('tr'),c=e.target.classList;if(!tr||!tr.dataset.it)return;const it=tr.dataset.it;
+if(c.contains('ab')){const A=tr.querySelector('.ai').value;if(A==='')return say('실제 재고를 입력하세요.');await applyBase(it,+A,+tr.querySelector('.ac').value)}
+else if(c.contains('ar')){if(!confirm(`${it}의 기준점을 해제할까요? 장부 전체로 다시 계산해요.`))return;delete S.base[it];await done(`${it}: 기준점을 해제했어요.`)}};
 $('mrg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await mergeCsv(f)};
 $('madd').onclick=manualAdd;
 $('gsave').onclick=()=>{localStorage.setItem('gh',JSON.stringify({repo:$('c-repo').value.trim(),branch:$('c-branch').value.trim(),path:$('c-path').value.trim(),token:$('c-token').value.trim()}));say('설정을 저장했어요.')};
