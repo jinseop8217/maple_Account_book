@@ -126,7 +126,7 @@ th {
 
 <div class="panel">
 
-<h3>매물대 TOP 5</h3>
+<h3>매물대 TOP 10</h3>
 
 <p class="note">
 동일한 개당 가격의 매물을 합산한 총 아이템 수량 기준
@@ -142,7 +142,7 @@ th {
 </tr>
 </thead>
 
-<tbody id="top5"></tbody>
+<tbody id="top10"></tbody>
 
 </table>
 
@@ -287,7 +287,7 @@ function analyze() {
 
     });
 
-    // TOP 5
+    // TOP 10
     let sortedPrices = [...priceMap.entries()]
         .map(([price, quantity]) => ({
             price,
@@ -298,11 +298,11 @@ function analyze() {
             a.price - b.price
         );
 
-    let top5 = sortedPrices.slice(0, 5);
+    let top10 = sortedPrices.slice(0, 10);
 
-    document.getElementById("top5").innerHTML =
+    document.getElementById("top10").innerHTML =
 
-        top5.map((item, index) => `
+        top10.map((item, index) => `
 
             <tr>
                 <td>${index + 1}위</td>
