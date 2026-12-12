@@ -77,6 +77,18 @@ th {
     color: red;
     margin-top: 10px;
 }
+@media(max-width:600px) {
+    body {
+        padding: 10px;
+    }
+    .panel {
+        padding: 12px;
+    }
+    th, td {
+        padding: 9px 5px;
+        font-size: 12px;
+    }
+}
 </style>
 </head>
 
@@ -150,11 +162,9 @@ th {
 
 <div class="panel">
 
-<h3>5만 메소 단위 매물대</h3>
+<h3>구간별 매물대</h3>
 
-<p class="note">
-낮은 가격 구간부터 누적한 아이템 수량 비율
-</p>
+<p id="intervalInfo" class="note"></p>
 
 <table>
 
@@ -245,6 +255,20 @@ function extractListings(text) {
     return listings;
 }
 
+// 구간 단위 자동 결정
+function getInterval(minPrice) {
+
+    if (minPrice <= 100000) {
+        return 10000;
+    }
+
+    if (minPrice <= 1500000) {
+        return 50000;
+    }
+
+    return 100000;
+}
+
 // 분석 실행
 function analyze() {
 
@@ -272,6 +296,9 @@ function analyze() {
 
     let totalQuantity = 0;
 
+    let minPrice = Infinity;
+    let maxPrice = 0;
+
     // 동일 가격 매물 합산
     listings.forEach(item => {
 
@@ -284,6 +311,10 @@ function analyze() {
         );
 
         totalQuantity += item.quantity;
+
+        minPrice = Math.min(minPrice, item.price);
+
+        maxPrice = Math.max(maxPrice, item.price);
 
     });
 
@@ -312,35 +343,55 @@ function analyze() {
 
         `).join("");
 
-    // 5만 메소 구간 집계
+    // 구간별 매물대
+    let interval = getInterval(minPrice);
+
+    // 최저 매물가가 포함되는 구간부터 시작
+    let startPrice =
+        Math.floor(minPrice / interval) * interval;
+
+    // 최고 매물가가 포함되는 구간까지 계산
+    let endPrice =
+        Math.floor(maxPrice / interval) * interval;
+
+    // 최소 10개 구간 표시
+    endPrice = Math.max(
+        endPrice,
+        startPrice + interval * 9
+    );
+
     let buckets = new Map();
 
+    // 모든 구간을 먼저 생성 (매물이 없는 구간 포함)
+    for (
+        let price = startPrice;
+        price <= endPrice;
+        price += interval
+    ) {
+        buckets.set(price, 0);
+    }
+
+    // 매물 수량 집계
     listings.forEach(item => {
 
         let lower =
-            Math.floor(item.price / 50000) * 50000;
-
-        let current =
-            buckets.get(lower) || 0;
+            Math.floor(item.price / interval) * interval;
 
         buckets.set(
             lower,
-            current + item.quantity
+            buckets.get(lower) + item.quantity
         );
 
     });
-
-    let bucketRows = [...buckets.entries()]
-        .sort((a, b) => a[0] - b[0]);
 
     // 누적 비율 계산
     let cumulativeQuantity = 0;
 
     document.getElementById("priceTable").innerHTML =
 
-        bucketRows.map(([lower, quantity]) => {
+        [...buckets.entries()].map(([lower, quantity]) => {
 
-            let upper = lower + 50000;
+            let upper = lower + interval;
 
             cumulativeQuantity += quantity;
 
@@ -379,6 +430,13 @@ function analyze() {
             <th>100%</th>
         </tr>
         `;
+
+    // 구간 정보
+    document.getElementById("intervalInfo").textContent =
+        "최저 매물가: " + formatNumber(minPrice) +
+        " 메소 / 구간 단위: " +
+        formatNumber(interval) + " 메소 / 총 " +
+        buckets.size + "개 구간";
 
     // 전체 현황
     document.getElementById("listingCount").textContent =
