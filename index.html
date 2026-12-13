@@ -67,6 +67,9 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div id="plan" class="card" hidden>
 <b>회전매매 계산</b>
 <p class="mut">비싸게 산 재고(HIFO 순서)부터 목표 판매가에 팔고 같은 수량을 목표 매수가에 다시 사서, 목표 판매가에 팔았을 때 수수료 3%를 빼고 10% 이상 이익이 나는 평균 매수가가 되려면 몇 개를 회전해야 하는지 계산해요.</p>
+<div class="row"><label>최근 판매 <input id="rn" type="number" min="1" style="width:80px">건</label>
+<button class="b g" id="rapply">평균 판매가를 목표 판매가로 적용</button></div>
+<div id="recent"></div>
 <div class="row"><label>목표 판매가 <input id="ps" type="number" min="0" style="width:130px"></label>
 <label>목표 매수가 <input id="pb" type="number" min="0" style="width:130px"></label></div>
 <div id="planout"></div></div>
@@ -234,7 +237,7 @@ const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 function inv(reset){
 const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1.1/.97),cl=n=>n<0?'dn':'up';
-if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||''}
+if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||'';$('rn').value=localStorage.getItem('rn')||20}
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>최소 매도가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
 card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
@@ -257,8 +260,17 @@ if(!(sp>0)){o.textContent='매도가를 입력하면 계산해요.';return}
 if(!r.qty){o.textContent='보유 재고가 없어요.';return}
 const rate=(sp*.97/avg-1)*100,mx=Math.floor(sp*.97/1.1);
 o.innerHTML='<div class="stats">'+card('수익률 (수수료 제외)',`${rate.toFixed(2)}%`,rate<0?'dn':'up')+card('10% 이득 최대 매수가',F(mx))+'</div>'}
+function recent(){
+const it=$('item').value,n=Math.max(1,+$('rn').value||20),o=$('recent');S.ravg=0;
+const rs=S.rows.map((r,i)=>[r,i]).filter(([r])=>r.품목===it&&r.구분==='판매완료')
+.sort((a,b)=>a[0].완료일<b[0].완료일?1:a[0].완료일>b[0].완료일?-1:b[1]-a[1]).slice(0,n).map(x=>x[0]);
+if(!rs.length){o.textContent='이 품목의 판매 내역이 없어요.';return}
+let q=0,t=0,lo=Infinity,hi=0;for(const r of rs){q+=r.수량;t+=r.수량*r.단가;lo=Math.min(lo,r.단가);hi=Math.max(hi,r.단가)}
+S.ravg=Math.round(t/q);
+o.innerHTML=`<div class="stats">${card(`최근 ${rs.length}건 평균 판매가 (수량 가중)`,F(S.ravg))}${card('최저 ~ 최고',`${F(lo)} ~ ${F(hi)}`)}${card('기간',`${rs[rs.length-1].완료일} ~ ${rs[0].완료일}`)}</div>`+
+`<div class="wrap" style="max-height:200px;overflow:auto"><table><tr><th class="l">완료일<th>수량<th>판매단가</tr>${rs.slice(0,30).map(r=>`<tr><td class="l">${r.완료일}<td>${F(r.수량)}<td>${F(r.단가)}</tr>`).join('')}</table></div>`}
 function plan(r,avg){
-const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;
+const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;recent();
 const ps=+$('ps').value,pb=+$('pb').value;
 if(!(ps>0&&pb>0)){o.textContent='목표 판매가와 목표 매수가를 입력하면 계산해요.';return}
 if(!r.qty){o.textContent='보유 재고가 없어요.';return}
@@ -337,6 +349,8 @@ $('audt').oninput=e=>{if(!e.target.classList.contains('ai'))return;const tr=e.ta
 $('audt').onclick=async e=>{const tr=e.target.closest('tr'),c=e.target.classList;if(!tr||!tr.dataset.it)return;const it=tr.dataset.it;
 if(c.contains('ab')){const A=tr.querySelector('.ai').value;if(A==='')return say('실제 재고를 입력하세요.');await applyBase(it,+A,+tr.querySelector('.ac').value)}
 else if(c.contains('ar')){if(!confirm(`${it}의 기준점을 해제할까요? 장부 전체로 다시 계산해요.`))return;delete S.base[it];await done(`${it}: 기준점을 해제했어요.`)}};
+$('rn').oninput=()=>{localStorage.setItem('rn',$('rn').value);inv()};
+$('rapply').onclick=()=>{if(!S.ravg)return say('적용할 판매 내역이 없어요.');const it=$('item').value;$('ps').value=S.ravg;localStorage.setItem('ps:'+it,S.ravg);inv();say(`목표 판매가를 ${F(S.ravg)}(최근 판매 평균)으로 설정했어요.`)};
 $('mrg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await mergeCsv(f)};
 $('madd').onclick=manualAdd;
 $('gsave').onclick=()=>{localStorage.setItem('gh',JSON.stringify({repo:$('c-repo').value.trim(),branch:$('c-branch').value.trim(),path:$('c-path').value.trim(),token:$('c-token').value.trim()}));say('설정을 저장했어요.')};
