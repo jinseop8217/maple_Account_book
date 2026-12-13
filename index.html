@@ -70,6 +70,12 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div class="row"><label>최근 판매 <input id="rn" type="number" min="1" style="width:80px">건</label>
 <button class="b g" id="rapply">평균 판매가를 목표 판매가로 적용</button></div>
 <div id="recent"></div>
+<div class="card"><b>현재 매물 시세로 목표 판매가 정하기</b>
+<p class="mut">경매장에서 이 품목의 판매 매물 목록(500건 정도)을 복사해 붙여넣으세요. 매물 수량 기준으로 가격 분포를 보고, 평균 매매 가격대보다 조금 높은 가격을 목표 판매가로 제안해요. 예를 들어 매물이 100~200만에 분포하면 180만 근처가 나와요.</p>
+<textarea id="mkt" style="height:110px" placeholder="매물 목록 붙여넣기"></textarea>
+<div class="row"><label>가격 분포 <input id="mkp" type="number" min="50" max="99" style="width:70px">% 지점</label>
+<button class="b g" id="mkgo">분석</button><button class="b g" id="mkapply">제안가를 목표 판매가로 적용</button></div>
+<div id="mkout"></div></div>
 <div class="row"><label>목표 판매가 <input id="ps" type="number" min="0" style="width:130px"></label>
 <label>목표 매수가 <input id="pb" type="number" min="0" style="width:130px"></label></div>
 <div id="planout"></div></div>
@@ -237,7 +243,7 @@ const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 function inv(reset){
 const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1.1/.97),cl=n=>n<0?'dn':'up';
-if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||'';$('rn').value=localStorage.getItem('rn')||20}
+if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||'';$('rn').value=localStorage.getItem('rn')||20;$('mkp').value=localStorage.getItem('mkp')||80;$('mkout').innerHTML='';S.msug=0}
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>최소 매도가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
 card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
@@ -269,6 +275,21 @@ let q=0,t=0,lo=Infinity,hi=0;for(const r of rs){q+=r.수량;t+=r.수량*r.단가
 S.ravg=Math.round(t/q);
 o.innerHTML=`<div class="stats">${card(`최근 ${rs.length}건 평균 판매가 (수량 가중)`,F(S.ravg))}${card('최저 ~ 최고',`${F(lo)} ~ ${F(hi)}`)}${card('기간',`${rs[rs.length-1].완료일} ~ ${rs[0].완료일}`)}</div>`+
 `<div class="wrap" style="max-height:200px;overflow:auto"><table><tr><th class="l">완료일<th>수량<th>판매단가</tr>${rs.slice(0,30).map(r=>`<tr><td class="l">${r.완료일}<td>${F(r.수량)}<td>${F(r.단가)}</tr>`).join('')}</table></div>`}
+const mktPrice=t=>{let v=0;for(const m of t.replace(/,/g,'').matchAll(/(\d+(?:\.\d+)?)\s*(조|억|만)?/g))v+=parseFloat(m[1])*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return Math.round(v)};
+function mktParse(t){const re=/(\d+)\s*개\s*[\s\S]{0,180}?개당\s*([\d,억만조.\s]+?)\s*메소/g,out=[];let m;
+while((m=re.exec(t))){const q=+m[1],p=mktPrice(m[2]);if(q>0&&p>0)out.push({q,p})}return out}
+function mktAnalyze(){
+const L=mktParse($('mkt').value),o=$('mkout');S.msug=0;
+if(!L.length){o.textContent='매물을 찾지 못했어요. 경매장 매물 목록 원문을 붙여넣었는지 확인하세요.';return}
+L.sort((a,b)=>a.p-b.p);let Q=0,T=0;for(const x of L){Q+=x.q;T+=x.q*x.p}
+const f=Math.min(99,Math.max(50,+$('mkp').value||80))/100;
+const at=z=>{let c=0;for(const x of L){c+=x.q;if(c>=Q*z)return x.p}return L[L.length-1].p};
+const avg=Math.round(T/Q),med=at(.5),s0=at(f),tick=10**Math.max(0,Math.floor(Math.log10(s0))-2);
+S.msug=Math.round(s0/tick)*tick;
+const w=nice(avg*.05||1),bk=new Map();for(const x of L){const k=Math.floor(x.p/w)*w;bk.set(k,(bk.get(k)||0)+x.q)}
+const top=[...bk].sort((a,b)=>b[1]-a[1]).slice(0,5);
+o.innerHTML=`<div class="stats">${card('제안 목표 판매가',F(S.msug),'up')}${card('수량 가중 평균',F(avg))}${card('중앙값 (수량 기준)',F(med))}${card('최저 ~ 최고',`${F(L[0].p)} ~ ${F(L[L.length-1].p)}`)}${card('분석 매물',`${F(L.length)}건 / ${F(Q)}개`)}</div>`+
+`<div class="wrap"><table><tr><th class="l">매물이 많은 가격 구간 TOP 5<th>수량</tr>${top.map(([k,q])=>`<tr><td class="l">${F(k)} ~ ${F(k+w)}<td>${F(q)}개</tr>`).join('')}</table></div>`}
 function plan(r,avg){
 const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;recent();
 const ps=+$('ps').value,pb=+$('pb').value;
@@ -351,6 +372,9 @@ if(c.contains('ab')){const A=tr.querySelector('.ai').value;if(A==='')return say(
 else if(c.contains('ar')){if(!confirm(`${it}의 기준점을 해제할까요? 장부 전체로 다시 계산해요.`))return;delete S.base[it];await done(`${it}: 기준점을 해제했어요.`)}};
 $('rn').oninput=()=>{localStorage.setItem('rn',$('rn').value);inv()};
 $('rapply').onclick=()=>{if(!S.ravg)return say('적용할 판매 내역이 없어요.');const it=$('item').value;$('ps').value=S.ravg;localStorage.setItem('ps:'+it,S.ravg);inv();say(`목표 판매가를 ${F(S.ravg)}(최근 판매 평균)으로 설정했어요.`)};
+$('mkgo').onclick=mktAnalyze;
+$('mkp').oninput=()=>localStorage.setItem('mkp',$('mkp').value);
+$('mkapply').onclick=()=>{if(!S.msug)return say('먼저 매물 목록을 붙여넣고 분석하세요.');const it=$('item').value;$('ps').value=S.msug;localStorage.setItem('ps:'+it,S.msug);inv();say(`목표 판매가를 ${F(S.msug)}(현재 매물 시세 기준)으로 설정했어요.`)};
 $('mrg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await mergeCsv(f)};
 $('madd').onclick=manualAdd;
 $('gsave').onclick=()=>{localStorage.setItem('gh',JSON.stringify({repo:$('c-repo').value.trim(),branch:$('c-branch').value.trim(),path:$('c-path').value.trim(),token:$('c-token').value.trim()}));say('설정을 저장했어요.')};
