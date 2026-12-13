@@ -26,7 +26,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .stats div{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
 .stats small{color:var(--mut);display:block;white-space:nowrap}.stats b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats .hero{grid-column:auto}
-.stats.sum{grid-template-columns:repeat(2,minmax(280px,1fr))}.stats .hero b{font-size:18px}
+.stats.sum{grid-template-columns:repeat(2,minmax(280px,1fr))}
+.stats.wide{grid-template-columns:repeat(2,minmax(300px,1fr))}.stats .hero b{font-size:18px}
 .plan-result{grid-template-columns:minmax(280px,1fr);overflow:visible}
 .plan-result .hero{padding:14px 16px;min-height:88px}
 .plan-result .hero small{white-space:normal;line-height:1.4;margin-bottom:6px}
@@ -271,9 +272,9 @@ const it=$('item').value,n=Math.max(1,+$('rn').value||20),o=$('recent');S.ravg=0
 const rs=S.rows.map((r,i)=>[r,i]).filter(([r])=>r.품목===it&&r.구분==='판매완료')
 .sort((a,b)=>a[0].완료일<b[0].완료일?1:a[0].완료일>b[0].완료일?-1:b[1]-a[1]).slice(0,n).map(x=>x[0]);
 if(!rs.length){o.textContent='이 품목의 판매 내역이 없어요.';return}
-let q=0,t=0,lo=Infinity,hi=0;for(const r of rs){q+=r.수량;t+=r.수량*r.단가;lo=Math.min(lo,r.단가);hi=Math.max(hi,r.단가)}
+let q=0,t=0;for(const r of rs){q+=r.수량;t+=r.수량*r.단가}
 S.ravg=Math.round(t/q);
-o.innerHTML=`<div class="stats">${card(`최근 ${rs.length}건 평균 판매가 (수량 가중)`,F(S.ravg))}${card('최저 ~ 최고',`${F(lo)} ~ ${F(hi)}`)}${card('기간',`${rs[rs.length-1].완료일} ~ ${rs[0].완료일}`)}</div>`+
+o.innerHTML=`<div class="stats wide">${card(`최근 ${rs.length}건 평균 판매가 (수량 가중)`,F(S.ravg))}${card('기간',`${rs[rs.length-1].완료일} ~ ${rs[0].완료일}`)}</div>`+
 `<div class="wrap" style="max-height:200px;overflow:auto"><table><tr><th class="l">완료일<th>수량<th>판매단가</tr>${rs.slice(0,30).map(r=>`<tr><td class="l">${r.완료일}<td>${F(r.수량)}<td>${F(r.단가)}</tr>`).join('')}</table></div>`}
 const mktPrice=t=>{let v=0;for(const m of t.replace(/,/g,'').matchAll(/(\d+(?:\.\d+)?)\s*(조|억|만)?/g))v+=parseFloat(m[1])*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return Math.round(v)};
 function mktParse(t){const re=/(\d+)\s*개\s*[\s\S]{0,180}?개당\s*([\d,억만조.\s]+?)\s*메소/g,out=[];let m;
