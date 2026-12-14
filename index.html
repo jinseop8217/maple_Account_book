@@ -252,9 +252,9 @@ card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고�
 card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
 plan(r,avg);sellcalc(r,avg);
 
-/* 매수원가 구간: 일반 10개, 시세 괴리 체크 시 15개 */
+/* 매수원가 구간: 기본 10개 + 시세 괴리 체크 시 고가 방향 2배 폭 5개 추가 */
 const w=nice(avg*.05||1);
-const maxGroups=$('rot').checked?15:10;
+const expanded=$('rot').checked;
 const bucketMap=new Map();
 
 /* 가격을 w 단위의 [하한, 상한) 구간으로 분류 */
@@ -278,52 +278,44 @@ const b=buckets[i];
 firstQ+=b.q;firstC+=b.c;firstEnd=b.hi;cut=i+1;
 if(firstQ>=target)break;
 }
-groups.push({
-type:'first',
-lo:null,
-hi:firstEnd,
-q:firstQ,
-c:firstC
-});
+groups.push({type:'first',lo:null,hi:firstEnd,q:firstQ,c:firstC});
 
-/* 첫 구간 이후의 가격 구간 */
+/* 기본 10개 구간은 기존 폭(w)으로 유지: 첫 구간 + 일반 구간 9개 */
 const rest=buckets.slice(cut);
-const middleSlots=maxGroups-2;
+const base=rest.slice(0,expanded?9:8);
+for(const b of base)groups.push({type:'normal',lo:b.lo,hi:b.hi,q:b.q,c:b.c});
 
-/* 중간 구간을 표시하고, 초과분은 마지막 구간에 합산 */
-if(rest.length<=middleSlots){
-for(const b of rest)groups.push({
-type:'normal',
-lo:b.lo,
-hi:b.hi,
-q:b.q,
-c:b.c
-});
-}else{
-const middle=rest.slice(0,middleSlots);
-for(const b of middle)groups.push({
-type:'normal',
-lo:b.lo,
-hi:b.hi,
-q:b.q,
-c:b.c
-});
-
-const tail=rest.slice(middleSlots);
-const tailQ=tail.reduce((s,b)=>s+b.q,0);
-const tailC=tail.reduce((s,b)=>s+b.c,0);
-groups.push({
-type:'tail',
-lo:tail[0].lo,
-hi:null,
-q:tailQ,
-c:tailC
-});
+/* 체크 시 기본 10개 구간 이후를 2배 폭(2w)으로 최대 5개 추가 */
+const high=rest.slice(expanded?9:8);
+if(expanded&&high.length){
+let lo=base.length?base[base.length-1].hi:firstEnd;
+for(let i=0;i<5&&high.length;i++){
+const hi=lo+2*w;
+const part=high.filter(b=>b.lo>=lo&&b.lo<hi);
+const q=part.reduce((s,b)=>s+b.q,0);
+const c=part.reduce((s,b)=>s+b.c,0);
+if(i===4){
+/* 마지막 추가 구간은 이후의 모든 고가 재고를 포함 */
+const tail=high.filter(b=>b.lo>=lo);
+const tq=tail.reduce((s,b)=>s+b.q,0);
+const tc=tail.reduce((s,b)=>s+b.c,0);
+if(tq)groups.push({type:'tail',lo,hi:null,q:tq,c:tc});
+break;
+}
+if(q)groups.push({type:'wide',lo,hi,q,c});
+lo=hi;
+}
+}else if(high.length){
+/* 체크하지 않은 경우 기존처럼 10번째 구간에 나머지 재고를 합산 */
+const tailQ=high.reduce((s,b)=>s+b.q,0);
+const tailC=high.reduce((s,b)=>s+b.c,0);
+const lo=base.length?base[base.length-1].hi:firstEnd;
+groups.push({type:'tail',lo,hi:null,q:tailQ,c:tailC});
 }
 }
 
 let cum=0;
-$('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+
+$('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+ 
 groups.map(g=>{
 cum+=g.q;
 let label='';
