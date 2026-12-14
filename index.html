@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
@@ -145,7 +146,7 @@ return R.filter(r=>r[0]&&r.length>=h.length-1).map(r=>{const o={};h.forEach((k,i
 function toCsv(){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 return'\uFEFF'+[COLS.join(','),...S.rows.map(r=>COLS.map(c=>q(r[c])).join(','))].join('\n')}
 
-/* 붙여넣기 파서 */
+/* 붙여넣기 파서: "2억 9777만 7700" 같은 금액 표기를 숫자로 */
 const num=s=>{let t=0;for(const m of String(s||'').replace(/,/g,'').matchAll(/(\d+)\s*(조|억|만)?/g))t+=+m[1]*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t};
 function parse(text){
 const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];let skip=0;
@@ -161,6 +162,7 @@ out.push({완료일:m[2],품목:L[b],구분:m[1],수량:+L[a].replace(/[,개]/g,
 수령일:/^\d{4}-\d{2}-\d{2}$/.test(L[i+2]||'')?L[i+2]:m[2]})}
 return{rows:out,skip}}
 
+/* 중복 판정: 같은 완료일·품목·구분·수량·단가의 발생 횟수를 장부와 비교 */
 const key=r=>[r.완료일,r.품목,r.구분,r.수량,r.단가].join('|');
 function analyze(){
 const{rows,skip}=parse($('paste').value);
@@ -212,7 +214,7 @@ S.rows.push({ID:`MAPLE_${stamp()}_A${Date.now()%100000}`,완료일:d,품목:it,�
 $('mq').value='';$('mp').value='';
 await done(`${it} ${k} ${F(q)}개를 장부에 추가했어요.`)}
 
-/* HIFO */
+/* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
 function hifo(item){
 const b=S.base[item],from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
 const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=b&&b.carry||0,tot=0,bq=0,bc=0;
@@ -222,6 +224,7 @@ idx.sort((x,y)=>{const a=S.rows[x],b=S.rows[y];return a.완료일<b.완료일?-1
 const bl=[],debts=[];let zd=b?b.asOf:(idx.length?S.rows[idx[0]].완료일:'');
 for(const i of idx){const r=S.rows[i];
 if(r.구분==='구매완료'){buy+=r.수량;bq+=r.수량;bc+=r.수량*r.단가;bl.push(r);
+/* 먼저 기록된 부족 판매가 있으면, 이 매수가 그 판매의 실제 원가가 된다 */
 let n=r.수량;
 while(n>0&&debts.length){const d=debts[0],t=Math.min(n,d.q),rv=d.rev*t/d.q;real+=rv-t*r.단가;d.rev-=rv;d.q-=t;n-=t;if(d.q===0)debts.shift()}
 if(n>0){tot+=n;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+n);else{lots.set(r.단가,n);keys.push(r.단가);keys.sort((x,y)=>y-x)}}}
@@ -231,6 +234,7 @@ const m=r.수량-q;
 real+=r.실수령매출*m/r.수량-cost;
 if(q>0)debts.push({q,rev:r.실수령매출*q/r.수량,zd,d:r.완료일});
 if(tot===0)zd=r.완료일}}
+/* 끝까지 메워지지 않은 부족분만: 재고가 0이던 날부터 장부 끝까지의 '매수단가' 평균으로 원가 보정 (판매단가는 쓰지 않음) */
 const wc=new Map(),avgFrom=d=>{if(wc.has(d))return wc.get(d);let q=0,c=0;
 for(const r of bl)if(r.완료일>=d){q+=r.수량;c+=r.수량*r.단가}
 if(!q){q=bq;c=bc}const v=q?c/q:0;wc.set(d,v);return v};
@@ -240,7 +244,6 @@ let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
 return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,shortAt:sa,noBuy:short>0&&!bq,since:b&&b.carry===undefined?b.asOf:null}}
 const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
-
 function inv(reset){
 const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1.1/.97),cl=n=>n<0?'dn':'up';
 if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||'';$('rn').value=localStorage.getItem('rn')||20;$('mkp').value=localStorage.getItem('mkp')||80;$('mkout').innerHTML='';S.msug=0}
@@ -249,84 +252,87 @@ card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고�
 card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
 plan(r,avg);sellcalc(r,avg);
 
-/* 매수원가 구간 생성 */
-const w=nice(avg*.05||1),bk=new Map();
+/* 매수원가 구간: 일반 10개, 시세 괴리 체크 시 15개 */
+const w=nice(avg*.05||1);
+const maxGroups=$('rot').checked?15:10;
+const bucketMap=new Map();
 
-/* 가격대를 일정한 간격으로 나눔 */
+/* 가격을 w 단위의 [하한, 상한) 구간으로 분류 */
 for(const[p,q]of r.lots){
-const k=Math.ceil(p/w)*w;
-const o=bk.get(k)||{q:0,c:0};
-o.q+=q;o.c+=p*q;bk.set(k,o);
+const lo=Math.floor(p/w)*w;
+const hi=lo+w;
+const o=bucketMap.get(lo)||{lo,hi,q:0,c:0};
+o.q+=q;o.c+=p*q;bucketMap.set(lo,o)
 }
 
-/* 낮은 가격대부터 정렬 */
-const groups=[...bk].map(([hi,o])=>({
-lo:hi-w,
-hi,
-q:o.q,
-c:o.c
-})).sort((a,b)=>a.lo-b.lo);
+const buckets=[...bucketMap.values()].sort((a,b)=>a.lo-b.lo);
+const groups=[];
 
-/* 첫 구간은 전체 재고의 5% 이상이 되도록 합산 */
+if(buckets.length){
+/* 첫 구간은 누적 수량이 전체 재고의 5% 이상이 되는 최초의 자연 경계까지 */
 const target=r.qty*.05;
-let firstQ=0,firstC=0,firstBoundary=0,i=0;
+let firstQ=0,firstC=0,firstEnd=buckets[0].hi,cut=0;
 
-while(i<groups.length&&firstQ<target){
-const g=groups[i++];
-firstQ+=g.q;
-firstC+=g.c;
-firstBoundary=g.hi;
+for(let i=0;i<buckets.length;i++){
+const b=buckets[i];
+firstQ+=b.q;firstC+=b.c;firstEnd=b.hi;cut=i+1;
+if(firstQ>=target)break;
 }
-
-const result=[];
-
-/* 첫 구간은 가격 경계에 맞춰 미만으로 표시 */
-if(firstQ>0){
-result.push({
-label:`${F(firstBoundary)} 미만`,
+groups.push({
+type:'first',
+lo:null,
+hi:firstEnd,
 q:firstQ,
 c:firstC
 });
-}
 
-/* 중간 구간은 최대 8개 */
-const remaining=groups.slice(i);
-const normal=remaining.slice(0,8);
-const tail=remaining.slice(8);
+/* 첫 구간 이후의 가격 구간 */
+const rest=buckets.slice(cut);
+const middleSlots=maxGroups-2;
 
-for(const g of normal){
-result.push({
-label:`${F(g.lo)} 초과 ~ ${F(g.hi)} 이하`,
-q:g.q,
-c:g.c
+/* 중간 구간을 표시하고, 초과분은 마지막 구간에 합산 */
+if(rest.length<=middleSlots){
+for(const b of rest)groups.push({
+type:'normal',
+lo:b.lo,
+hi:b.hi,
+q:b.q,
+c:b.c
+});
+}else{
+const middle=rest.slice(0,middleSlots);
+for(const b of middle)groups.push({
+type:'normal',
+lo:b.lo,
+hi:b.hi,
+q:b.q,
+c:b.c
+});
+
+const tail=rest.slice(middleSlots);
+const tailQ=tail.reduce((s,b)=>s+b.q,0);
+const tailC=tail.reduce((s,b)=>s+b.c,0);
+groups.push({
+type:'tail',
+lo:tail[0].lo,
+hi:null,
+q:tailQ,
+c:tailC
 });
 }
-
-/* 마지막 구간은 남은 수량을 모두 합산해 초과로 표시 */
-if(tail.length){
-const q=tail.reduce((s,g)=>s+g.q,0);
-const c=tail.reduce((s,g)=>s+g.c,0);
-result.push({
-label:`${F(tail[0].lo)} 초과`,
-q,
-c
-});
 }
 
 let cum=0;
-$('bands').innerHTML=
-'<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+
-result.map(g=>{
+$('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+
+groups.map(g=>{
 cum+=g.q;
-return`<tr>
-<td class="l">${g.label}
-<td>${F(g.q)}
-<td>${r.qty?(cum/r.qty*100).toFixed(2):'0.00'}%
-<td>${F(g.c/g.q)}
-</tr>`;
+let label='';
+if(g.type==='first')label=`${F(g.hi)} 미만`;
+else if(g.type==='tail')label=`${F(g.lo)} 이상`;
+else label=`${F(g.lo)} 이상 ~ ${F(g.hi)} 미만`;
+return`<tr><td class="l">${label}<td>${F(g.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(g.c/g.q)}</tr>`
 }).join('');
 }
-
 function sellcalc(r,avg){
 const o=$('sellout'),sp=+$('sp').value;
 if(!(sp>0)){o.textContent='매도가를 입력하면 계산해요.';return}
@@ -430,7 +436,7 @@ document.querySelectorAll('.tabs button,section').forEach(e=>e.classList.remove(
 b.classList.add('on');$('s-'+b.dataset.t).classList.add('on');render()});
 $('analyze').onclick=analyze;$('commit').onclick=commit;
 $('item').onchange=()=>inv(true);
-$('rot').onchange=()=>{localStorage.setItem('c:'+$('item').value,$('rot').checked?'1':'0');inv()};
+$('rot').onchange=()=>{localStorage.setItem('c:'+ $('item').value,$('rot').checked?'1':'0');inv()};
 ['ps','pb','sp'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k+':'+$('item').value,$(k).value);inv()});
 $('lf').onchange=led;
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv()],{type:'text/csv'}));a.download=`Maple_운영장부_${S.rows.length}건.csv`;a.click()};
