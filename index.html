@@ -286,11 +286,12 @@ first.hi=g.hi;
 }
 
 if(first.q>0){
-const minPrice=Math.min(...r.lots.map(([p])=>p));
 result.push({
-label:`${F(minPrice)} ~ ${F(first.hi)}`,
-q:first.q,
-c:first.c
+    label:lowLimit>0
+        ?`${F(lowLimit)} 이하`
+        :`${F(Math.min(...r.lots.map(([p])=>p)))} ~ ${F(first.hi)}`,
+    q:first.q,
+    c:first.c
 });
 }
 
