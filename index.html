@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
@@ -146,7 +145,7 @@ return R.filter(r=>r[0]&&r.length>=h.length-1).map(r=>{const o={};h.forEach((k,i
 function toCsv(){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 return'\uFEFF'+[COLS.join(','),...S.rows.map(r=>COLS.map(c=>q(r[c])).join(','))].join('\n')}
 
-/* 붙여넣기 파서: "2억 9777만 7700" 같은 금액 표기를 숫자로 */
+/* 붙여넣기 파서 */
 const num=s=>{let t=0;for(const m of String(s||'').replace(/,/g,'').matchAll(/(\d+)\s*(조|억|만)?/g))t+=+m[1]*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t};
 function parse(text){
 const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];let skip=0;
@@ -162,7 +161,6 @@ out.push({완료일:m[2],품목:L[b],구분:m[1],수량:+L[a].replace(/[,개]/g,
 수령일:/^\d{4}-\d{2}-\d{2}$/.test(L[i+2]||'')?L[i+2]:m[2]})}
 return{rows:out,skip}}
 
-/* 중복 판정: 같은 완료일·품목·구분·수량·단가의 발생 횟수를 장부와 비교 */
 const key=r=>[r.완료일,r.품목,r.구분,r.수량,r.단가].join('|');
 function analyze(){
 const{rows,skip}=parse($('paste').value);
@@ -214,7 +212,7 @@ S.rows.push({ID:`MAPLE_${stamp()}_A${Date.now()%100000}`,완료일:d,품목:it,�
 $('mq').value='';$('mp').value='';
 await done(`${it} ${k} ${F(q)}개를 장부에 추가했어요.`)}
 
-/* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
+/* HIFO */
 function hifo(item){
 const b=S.base[item],from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
 const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=b&&b.carry||0,tot=0,bq=0,bc=0;
@@ -224,7 +222,6 @@ idx.sort((x,y)=>{const a=S.rows[x],b=S.rows[y];return a.완료일<b.완료일?-1
 const bl=[],debts=[];let zd=b?b.asOf:(idx.length?S.rows[idx[0]].완료일:'');
 for(const i of idx){const r=S.rows[i];
 if(r.구분==='구매완료'){buy+=r.수량;bq+=r.수량;bc+=r.수량*r.단가;bl.push(r);
-/* 먼저 기록된 부족 판매가 있으면, 이 매수가 그 판매의 실제 원가가 된다 */
 let n=r.수량;
 while(n>0&&debts.length){const d=debts[0],t=Math.min(n,d.q),rv=d.rev*t/d.q;real+=rv-t*r.단가;d.rev-=rv;d.q-=t;n-=t;if(d.q===0)debts.shift()}
 if(n>0){tot+=n;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+n);else{lots.set(r.단가,n);keys.push(r.단가);keys.sort((x,y)=>y-x)}}}
@@ -234,7 +231,6 @@ const m=r.수량-q;
 real+=r.실수령매출*m/r.수량-cost;
 if(q>0)debts.push({q,rev:r.실수령매출*q/r.수량,zd,d:r.완료일});
 if(tot===0)zd=r.완료일}}
-/* 끝까지 메워지지 않은 부족분만: 재고가 0이던 날부터 장부 끝까지의 '매수단가' 평균으로 원가 보정 (판매단가는 쓰지 않음) */
 const wc=new Map(),avgFrom=d=>{if(wc.has(d))return wc.get(d);let q=0,c=0;
 for(const r of bl)if(r.완료일>=d){q+=r.수량;c+=r.수량*r.단가}
 if(!q){q=bq;c=bc}const v=q?c/q:0;wc.set(d,v);return v};
@@ -251,66 +247,62 @@ if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';for(const k of['p
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>최소 매도가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
 card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
-
 plan(r,avg);sellcalc(r,avg);
 
-/* 매수원가 구간: 첫 구간은 최저 매수가부터 전체 재고의 5% 이상 */
-const w=nice(avg*.05||1);
-const target=Math.ceil(r.qty*.05);
-const sorted=r.lots.slice().sort((a,b)=>a[0]-b[0]);
-const first={q:0,c:0};
-let cutoff=0,i=0;
+/* 매수원가 구간 생성 */
+const w=nice(avg*.05||1),bk=new Map();
 
-/* 같은 매수가의 수량은 나누지 않고 한꺼번에 첫 구간에 포함 */
-while(i<sorted.length&&first.q<target){
-const p=sorted[i][0];
-while(i<sorted.length&&sorted[i][0]===p){
-const q=sorted[i][1];
-first.q+=q;
-first.c+=p*q;
-cutoff=p;
-i++;
-}
-}
-
-const bk=new Map();
-
-/* 첫 구간에 포함되지 않은 나머지 재고를 일반 가격 구간으로 분류 */
-for(;i<sorted.length;i++){
-const[p,q]=sorted[i];
+/* 가격대를 일정한 간격으로 나눔 */
+for(const[p,q]of r.lots){
 const k=Math.ceil(p/w)*w;
 const o=bk.get(k)||{q:0,c:0};
-o.q+=q;
-o.c+=p*q;
-bk.set(k,o);
+o.q+=q;o.c+=p*q;bk.set(k,o);
 }
 
-const groups=[...bk].map(([k,o])=>({k,q:o.q,c:o.c,lo:k-w,hi:k}))
-.sort((a,b)=>a.lo-b.lo);
+/* 낮은 가격대부터 정렬 */
+const groups=[...bk].map(([hi,o])=>({
+lo:hi-w,
+hi,
+q:o.q,
+c:o.c
+})).sort((a,b)=>a.lo-b.lo);
+
+/* 첫 구간은 전체 재고의 5% 이상이 되도록 합산 */
+const target=r.qty*.05;
+let firstQ=0,firstC=0,firstBoundary=0,i=0;
+
+while(i<groups.length&&firstQ<target){
+const g=groups[i++];
+firstQ+=g.q;
+firstC+=g.c;
+firstBoundary=g.hi;
+}
 
 const result=[];
 
-if(first.q>0){
+/* 첫 구간은 가격 경계에 맞춰 미만으로 표시 */
+if(firstQ>0){
 result.push({
-label:`${F(cutoff+1)} 미만`,
-q:first.q,
-c:first.c
+label:`${F(firstBoundary)} 미만`,
+q:firstQ,
+c:firstC
 });
 }
 
-/* 일반 구간 최대 8개 */
-const normal=groups.slice(0,8);
-const tail=groups.slice(8);
+/* 중간 구간은 최대 8개 */
+const remaining=groups.slice(i);
+const normal=remaining.slice(0,8);
+const tail=remaining.slice(8);
 
 for(const g of normal){
 result.push({
-label:`${F(g.lo)} 초과 ~ ${F(g.hi)}`,
+label:`${F(g.lo)} 초과 ~ ${F(g.hi)} 이하`,
 q:g.q,
 c:g.c
 });
 }
 
-/* 마지막 구간: 나머지 전체를 합산해 초과로 표시 */
+/* 마지막 구간은 남은 수량을 모두 합산해 초과로 표시 */
 if(tail.length){
 const q=tail.reduce((s,g)=>s+g.q,0);
 const c=tail.reduce((s,g)=>s+g.c,0);
