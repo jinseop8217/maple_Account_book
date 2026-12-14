@@ -365,6 +365,7 @@ function makeSignal(index, holdings, price) {
   const curPct = curVal / budget * 100;
   const diffAmt = targetAmt - curVal;
   const notes = [];
+  const up = r => Math.ceil(Math.round(r * 1e6) / 1e6); // 소수점 올림(부동소수 오차 보정)
   let action = "wait", qty = 0;
 
   if (diffAmt < 0) {
@@ -374,8 +375,11 @@ function makeSignal(index, holdings, price) {
       notes.push(fmt(s.sell_all) + " 이상: 전량 매도");
     } else {
       const raw = -diffAmt / price;
-      qty = Math.min(holdings, Math.floor(raw));
-      notes.push("줄일 금액 " + won(-diffAmt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → 소수점 버림 " + qty + "주");
+      if (raw < 1) notes.push("목표 비중과의 차이가 1주 미만(" + raw.toFixed(2) + "주)이라 매매하지 않습니다");
+      else {
+        qty = Math.min(holdings, up(raw));
+        notes.push("줄일 금액 " + won(-diffAmt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → 소수점 올림 " + qty + "주");
+      }
       if (index >= s.cash_first) notes.push(fmt(s.cash_first) + " 이상: 현금화 우선, 목표 비중 " + s.keep_hold + "%만 남김");
       else notes.push("현재 비중이 목표 비중보다 높음");
     }
@@ -391,12 +395,15 @@ function makeSignal(index, holdings, price) {
     else {
       const amt = diffAmt;
       const raw = amt / price;
-      qty = Math.floor(raw);
-      notes.push("매수 금액 " + won(amt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → 소수점 버림 " + qty + "주");
+      if (raw < 1) notes.push("목표 비중과의 차이가 1주 미만(" + raw.toFixed(2) + "주)이라 매매하지 않습니다");
+      else {
+        qty = up(raw);
+        notes.push("매수 금액 " + won(amt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → 소수점 올림 " + qty + "주");
+      }
       const tr = downtrend(index, s, today);
       if (tr.down === null) notes.push("추세 판단 데이터 부족: 종가 기록이 " + s.trend_min_days + "개 이상 쌓이면 자동 적용");
       else if (tr.down) {
-        const reduced = Math.floor(qty * s.trend_factor);
+        const reduced = up(qty * s.trend_factor);
         notes.push("장기 하락 추세(이동평균 " + fmt(tr.ma) + "): 매수 " + qty + "주 → " + reduced + "주로 축소");
         qty = reduced;
       }
