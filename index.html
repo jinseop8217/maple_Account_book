@@ -421,7 +421,7 @@ const b=await gh(dir()+'base.json',{raw:1});S.base=b.ok?await b.json():{};await 
 
 /* 초기화·이벤트 */
 const opt=a=>a.map(x=>`<option>${esc(x)}</option>`).join('');
-$('item').innerHTML=opt(SHOWN);$('bi').innerHTML=opt(SHOWN);$('il').innerHTML=opt(OWN);$('lf').innerHTML='<option value="">전체 품목</option>'+opt(OWN);
+$('item').innerHTML=opt(['순백의 주문서 10%',...SHOWN.filter(x=>x!=='순백의 주문서 10%')]);$('bi').innerHTML=opt(SHOWN);$('il').innerHTML=opt(OWN);$('lf').innerHTML='<option value="">전체 품목</option>'+opt(OWN);
 {const c=cfg();$('c-repo').value=c.repo||'';$('c-branch').value=c.branch||'';$('c-path').value=c.path||'';$('c-token').value=c.token||''}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
 document.querySelectorAll('.tabs button,section').forEach(e=>e.classList.remove('on'));
