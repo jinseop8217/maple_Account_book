@@ -314,6 +314,8 @@ groups.push({type:'tail',lo,hi:null,q:tailQ,c:tailC});
 }
 }
 
+/* 마지막 구간은 항상 '이상'으로 표시: 첫 구간이 '미만'이면 마지막은 열린 구간 */
+if(groups.length>1){const Lg=groups[groups.length-1];if(Lg.type!=='tail'){Lg.type='tail';Lg.hi=null}}
 let cum=0;
 $('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 비중<th>평균 원가</tr>'+ 
 groups.map(g=>{
