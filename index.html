@@ -314,6 +314,12 @@ groups.push({type:'tail',lo,hi:null,q:tailQ,c:tailC});
 }
 }
 
+/* 구간 수량이 전체 재고의 7% 이하이면 다음 구간과 합침 (끝에 남은 작은 구간은 앞 구간에 합침) */
+/*MERGE_START*/{const lim=r.qty*.07,out=[];let cur=null;
+const mg=(a,b)=>({type:a.type==='first'?'first':(b.type==='tail'?'tail':'normal'),lo:a.lo,hi:b.hi,q:a.q+b.q,c:a.c+b.c});
+for(const g of groups){cur=cur?mg(cur,g):{...g};if(cur.q>lim){out.push(cur);cur=null}}
+if(cur){if(out.length)out[out.length-1]=mg(out[out.length-1],cur);else out.push(cur)}
+groups.length=0;groups.push(...out)}/*MERGE_END*/
 /* 마지막 구간은 항상 '이상'으로 표시: 첫 구간이 '미만'이면 마지막은 열린 구간 */
 if(groups.length>1){const Lg=groups[groups.length-1];if(Lg.type!=='tail'){Lg.type='tail';Lg.hi=null}}
 let cum=0;
@@ -321,7 +327,8 @@ $('bands').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>누적 
 groups.map(g=>{
 cum+=g.q;
 let label='';
-if(g.type==='first')label=`${F(g.hi)} 미만`;
+if(g.lo===null&&g.hi===null)label='전체';
+else if(g.type==='first')label=`${F(g.hi)} 미만`;
 else if(g.type==='tail')label=`${F(g.lo)} 이상`;
 else label=`${F(g.lo)} 이상 ~ ${F(g.hi)} 미만`;
 return`<tr><td class="l">${label}<td>${F(g.q)}<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(g.c/g.q)}</tr>`
