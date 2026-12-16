@@ -314,11 +314,13 @@ groups.push({type:'tail',lo,hi:null,q:tailQ,c:tailC});
 }
 }
 
-/* 구간 수량이 전체 재고의 7% 이하이면 다음 구간과 합침 (끝에 남은 작은 구간은 앞 구간에 합침) */
-/*MERGE_START*/{const lim=r.qty*.07,out=[];let cur=null;
+/* 구간이 전체 재고의 7% 이하이면 다음 구간과 합치기 시작하고, 합친 수량이 10% 이상이 되면 한 구간으로 표시. 7%를 넘는 구간은 그대로 표시. 끝에 남은 7% 이하 구간은 앞 구간에 합침 */
+/*MERGE_START*/{const out=[];let cur=null;
 const mg=(a,b)=>({type:a.type==='first'?'first':(b.type==='tail'?'tail':'normal'),lo:a.lo,hi:b.hi,q:a.q+b.q,c:a.c+b.c});
-for(const g of groups){cur=cur?mg(cur,g):{...g};if(cur.q>lim){out.push(cur);cur=null}}
-if(cur){if(out.length)out[out.length-1]=mg(out[out.length-1],cur);else out.push(cur)}
+for(const g of groups){
+if(!cur){if(g.q*100>7*r.qty){out.push({...g});continue}cur={...g}}else cur=mg(cur,g);
+if(cur.q*10>=r.qty){out.push(cur);cur=null}}
+if(cur){if(out.length&&cur.q*100<=7*r.qty)out[out.length-1]=mg(out[out.length-1],cur);else out.push(cur)}
 groups.length=0;groups.push(...out)}/*MERGE_END*/
 /* 마지막 구간은 항상 '이상'으로 표시: 첫 구간이 '미만'이면 마지막은 열린 구간 */
 if(groups.length>1){const Lg=groups[groups.length-1];if(Lg.type!=='tail'){Lg.type='tail';Lg.hi=null}}
