@@ -185,6 +185,43 @@ function formatNumber(num) {
     return Math.round(num).toLocaleString("ko-KR");
 }
 
+// 한글 메소 가격 변환
+function parsePrice(text) {
+
+    let remaining = text.replace(/,/g, "").trim();
+
+    let total = 0;
+
+    // 억 단위 계산
+    const eokMatches = [...remaining.matchAll(/(\d+(?:\.\d+)?)\s*억/g)];
+
+    eokMatches.forEach(match => {
+        total += Number(match[1]) * 100000000;
+    });
+
+    remaining = remaining.replace(/\d+(?:\.\d+)?\s*억/g, "");
+
+    // 만 단위 계산
+    const manMatches = [...remaining.matchAll(/(\d+(?:\.\d+)?)\s*만/g)];
+
+    manMatches.forEach(match => {
+        total += Number(match[1]) * 10000;
+    });
+
+    remaining = remaining.replace(/\d+(?:\.\d+)?\s*만/g, "");
+
+    // 단위가 없는 나머지 숫자
+    const restNumbers = remaining.match(/\d+(?:\.\d+)?/g);
+
+    if (restNumbers) {
+        restNumbers.forEach(number => {
+            total += Number(number);
+        });
+    }
+
+    return Math.round(total);
+}
+
 // 매물 추출
 function extractListings(text) {
 
@@ -192,10 +229,11 @@ function extractListings(text) {
         .replace(/\r\n/g, "\n")
         .replace(/\r/g, "\n");
 
-    // 쉼표가 있거나 없는 숫자 모두 허용
-    // 수량과 개당 가격 사이의 줄바꿈도 허용
+    // 수량은 쉼표 유무 모두 허용
+    // 가격은 일반 숫자, 만, 억 단위 모두 허용
+    // 줄바꿈도 허용
     const regex =
-        /(\d[\d,]*)\s*개[\s\S]{0,120}?개당\s*(\d[\d,]*)\s*메소/g;
+        /(\d[\d,]*)\s*개[\s\S]{0,120}?개당\s*([\d,\s억만.]+?)\s*메소/g;
 
     const listings = [];
 
@@ -207,9 +245,7 @@ function extractListings(text) {
             match[1].replace(/,/g, "")
         );
 
-        const price = Number(
-            match[2].replace(/,/g, "")
-        );
+        const price = parsePrice(match[2]);
 
         if (
             Number.isSafeInteger(quantity) &&
