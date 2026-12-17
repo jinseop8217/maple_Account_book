@@ -276,15 +276,16 @@ const DEFAULTS = {
   round_up: 1,            // 목표 수량 올림(1) / 버림(0)
   low_pct: 150,           // 비중표 최하단 지수 미만 구간의 비중
   mdd_alert: 10,
-  fee_rate: 0,            // 매매 수수료율(%) - 매수·매도 각각 적용
+  fee_rate: 0.0146,       // 매매 수수료율(%) - 매수·매도 각각 적용 (실제 체결 수수료 3건으로 역산)
+  fee_unit: 10,           // 수수료 절사 단위(원). MTS는 10원 미만 절사
   bands: [[5500, 10], [5400, 20], [5300, 40], [5200, 60], [5100, 80],
           [5000, 100], [4900, 110], [4800, 120], [4700, 130], [4600, 140]]
 };
-const NUM_KEYS = ["base_budget", "max_borrow", "round_up", "low_pct", "mdd_alert", "fee_rate"];
+const NUM_KEYS = ["base_budget", "max_borrow", "round_up", "low_pct", "mdd_alert", "fee_rate", "fee_unit"];
 const LABELS = {
   base_budget: "기준 투자금(원, 비중 100%)", max_borrow: "최대 차입 한도(원)",
   round_up: "목표 수량 처리 (1=올림, 0=버림)", low_pct: "최하단 구간 비중(%)", mdd_alert: "MDD 경고 기준(%)",
-  fee_rate: "매매 수수료율(%, 매수·매도 각각)"
+  fee_rate: "매매 수수료율(%, 매수·매도 각각)", fee_unit: "수수료 절사 단위(원, 1=절사 안 함)"
 };
 const KEY = "mean-reversion-ledger-v1";
 const VERSION = 4;
@@ -322,7 +323,8 @@ function normalize(d) {
   } else if (typeof st.base_budget === "number" && st.base_budget > 0) s.base_budget = st.base_budget;
   s.bands.sort((a, b) => b[0] - a[0]);
   const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
-  const out = { version: VERSION, settings: s };
+  if (!d.feeInit && !(typeof st.fee_rate === "number" && st.fee_rate > 0)) s.fee_rate = DEFAULTS.fee_rate;   // 수수료 기능 도입 시 한 번만 기본값 적용
+  const out = { version: VERSION, settings: s, feeInit: true };
   out.appliedPct = typeof d.appliedPct === "number" && isFinite(d.appliedPct) ? d.appliedPct : null;
   out.trades = (Array.isArray(d.trades) ? d.trades : []).filter(t =>
     t && (t.side === "buy" || t.side === "sell") && t.qty > 0 && isFinite(t.price) && typeof t.date === "string").sort(byDate);
@@ -345,7 +347,9 @@ function save() {
 function feeOf(t, noFee) {
   if (noFee) return 0;
   if (typeof t.fee === "number" && isFinite(t.fee) && t.fee >= 0) return t.fee;   // 직접 입력한 수수료 우선
-  return t.qty * t.price * data.settings.fee_rate / 100;
+  const raw = t.qty * t.price * data.settings.fee_rate / 100;
+  const unit = Math.max(1, data.settings.fee_unit || 1);
+  return Math.floor(Math.round(raw / unit * 1e6) / 1e6) * unit;   // 단위 미만 절사
 }
 function replay(trades, upto, noFee) {
   let qty = 0, avg = 0, realized = 0, cash = data.settings.base_budget, debt = 0, fees = 0;
@@ -629,6 +633,7 @@ function saveSettings() {
     next[k] = v;
   }
   if (!(next.base_budget > 0)) { toast("기준 투자금을 확인하세요."); return; }
+  if (!(next.fee_unit >= 1)) next.fee_unit = 1;
   if (next.fee_rate < 0 || next.fee_rate > 1) { toast("수수료율은 0~1(%) 사이로 입력하세요."); return; }
   if (next.max_borrow < 0) { toast("차입 한도는 0 이상이어야 합니다."); return; }
   next.round_up = next.round_up ? 1 : 0;
