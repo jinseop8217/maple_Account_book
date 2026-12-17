@@ -195,7 +195,8 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <div class="field"><label for="tPrice">체결 단가(TIGER 200, 원)</label><input id="tPrice" class="num" type="number" inputmode="decimal" step="any"></div>
       <div class="field"><label for="tFee">수수료(원, 비우면 자동)</label><input id="tFee" class="num" type="number" inputmode="decimal" step="any" min="0"></div>
     </div>
-    <div class="actions"><button class="primary" id="addTrade">장부에 추가</button></div>
+    <div class="hint num" id="feePreview" aria-live="polite"></div>
+    <div class="actions" style="margin-top:8px"><button class="primary" id="addTrade">장부에 추가</button></div>
     <div class="hint">이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
     <div class="field" style="margin-top:16px;max-width:360px">
       <label for="appliedInput">마지막으로 맞춘 목표 비중(%)</label>
@@ -398,7 +399,7 @@ function makeSignal(index, holdings, price) {
   const r = replay(data.trades);
   const applied = data.appliedPct;
   const notes = [];
-  let action = "wait", qty = 0, borrow = 0, repay = 0;
+  let action = "wait", qty = 0, borrow = 0, repay = 0, fee = 0;
 
   if (applied !== null && applied === pct) {
     notes.push("목표 비중이 " + pct + "% 그대로라 매매하지 않습니다. (비중 구간이 바뀔 때만 조정)");
@@ -410,29 +411,35 @@ function makeSignal(index, holdings, price) {
     if (diff > 0) {
       qty = diff;
       const room = r.cash + Math.max(0, s.max_borrow - r.debt);
-      if (qty * price > room) {
-        const q2 = Math.max(0, Math.floor(room / price));
-        notes.push("차입 한도 제한: " + fmt(qty) + "주 → " + fmt(q2) + "주");
+      const costOf = q => q * price + feeOf({ qty: q, price });   // 매수대금 + 수수료
+      if (costOf(qty) > room) {
+        let q2 = qty;
+        while (q2 > 0 && costOf(q2) > room) q2--;
+        notes.push("차입 한도 제한(수수료 포함): " + fmt(qty) + "주 → " + fmt(q2) + "주");
         qty = q2;
       }
-      borrow = Math.max(0, qty * price - r.cash);
       if (qty > 0) {
+        fee = feeOf({ qty, price });
+        const cost = qty * price + fee;
+        borrow = Math.max(0, cost - r.cash);
         action = "buy";
-        const useCash = Math.min(r.cash, qty * price);
-        notes.push("매수 대금 " + won(qty * price) + " = 현금 " + won(useCash) + " + 차입 " + won(borrow));
+        const useCash = Math.min(r.cash, cost);
+        notes.push("매수 대금 " + won(qty * price) + " + 수수료 " + won(fee) + " = 총 " + won(cost) + " (현금 " + won(useCash) + " + 차입 " + won(borrow) + ")");
         notes.push("차입금 잔액 " + won(r.debt) + " → " + won(r.debt + borrow) + " (한도 " + won(s.max_borrow) + ")");
       }
     } else if (diff < 0) {
       qty = Math.min(holdings, -diff);
       action = "sell";
-      repay = Math.min(r.debt, qty * price);
-      notes.push("매도 대금 " + won(qty * price) + " 중 차입금 상환 " + won(repay) + ", 현금 입금 " + won(qty * price - repay));
+      fee = feeOf({ qty, price });
+      const net = qty * price - fee;
+      repay = Math.min(r.debt, net);
+      notes.push("매도 대금 " + won(qty * price) + " − 수수료 " + won(fee) + " = 실수령 " + won(net) + " (차입금 상환 " + won(repay) + ", 현금 입금 " + won(net - repay) + ")");
       notes.push("차입금 잔액 " + won(r.debt) + " → " + won(r.debt - repay));
     } else notes.push("이미 목표 수량만큼 보유 중입니다.");
   }
   if (qty <= 0) { action = "wait"; qty = 0; }
   return { action, qty, pct, amt, raw, targetQty, holdings, curVal: holdings * price, curPct: holdings * price / budget * 100,
-           tradeAmt: qty * price, notes, applied };
+           tradeAmt: qty * price, fee, notes, applied };
 }
 
 /* ---------- MDD (순자산 기준) ---------- */
@@ -475,7 +482,7 @@ function calc() {
   const label = { buy: "매수", sell: "매도", wait: "관망" }[sig.action];
   let html = '<div class="verdict ' + sig.action + ' num">' + (sig.action === "wait" ? "오늘은 매매 없음" : label + " " + fmt(sig.qty) + "주") + "</div>";
   html += '<div class="sub num">코스피 ' + fmt(index) + " · TIGER 200 " + fmt(price) + "원";
-  if (sig.action !== "wait") html += " · " + label + " 금액 약 " + won(sig.tradeAmt);
+  if (sig.action !== "wait") html += " · " + label + " 금액 약 " + won(sig.tradeAmt) + " (수수료 " + won(sig.fee) + " 별도)";
   html += "</div>";
   html += '<div class="sub num">목표 비중 ' + sig.pct + "% (" + won(sig.amt) + ") · 현재 보유 " + fmt(holdings) + "주 = " + sig.curPct.toFixed(1) + "% (" + won(sig.curVal) + ")</div>";
   if (raw !== "" && holdings !== lq) html += '<div class="sub">장부(' + fmt(lq) + "주)와 달라 입력하신 수량 기준으로 계산했습니다. 현금·차입금은 장부 기준입니다.</div>";
@@ -487,7 +494,7 @@ function calc() {
   if (b) b.addEventListener("click", () => {
     showTab("ledger"); pendingPct = sig.pct;
     $("tSide").value = sig.action; $("tQty").value = sig.qty; $("tPrice").value = price; $("tDate").value = todayStr();
-    $("tQty").focus();
+    updateFeePreview(); $("tQty").focus();
   });
   const sb = $("setApplied");
   if (sb) sb.addEventListener("click", () => { data.appliedPct = sig.pct; save(); refreshHint(); toast("적용 중인 목표 비중을 " + sig.pct + "%로 저장했습니다."); calc(); });
@@ -562,7 +569,7 @@ function addTrade() {
   data.trades = next;
   if (pendingPct !== null) { data.appliedPct = pendingPct; pendingPct = null; }
   save();
-  $("tQty").value = ""; $("tPrice").value = ""; $("tFee").value = "";
+  $("tQty").value = ""; $("tPrice").value = ""; $("tFee").value = ""; updateFeePreview();
   toast((t.side === "buy" ? "매수 " : "매도 ") + fmt(t.qty) + "주를 장부에 추가했습니다.");
   renderAll();
 }
@@ -577,6 +584,18 @@ function saveApplied() {
   save(); toast("적용 중인 목표 비중을 저장했습니다."); renderAll();
 }
 
+function updateFeePreview() {
+  const qty = Math.floor(Number($("tQty").value)), price = Number($("tPrice").value);
+  const el = $("feePreview"), fi = $("tFee");
+  if (!(qty > 0) || !(price > 0)) { el.textContent = ""; fi.placeholder = "비우면 자동"; return; }
+  const auto = feeOf({ qty, price });
+  fi.placeholder = "자동 " + fmt(auto);
+  const s = data.settings;
+  const manual = fi.value.trim() !== "";
+  el.textContent = "예상 수수료 " + won(auto) + " (거래금액 " + won(qty * price) + " × " + s.fee_rate + "%" + (s.fee_unit > 1 ? ", " + s.fee_unit + "원 미만 절사" : "") + ")" +
+    (manual ? " → 직접 입력한 " + won(Number(fi.value)) + "을 사용합니다" : "");
+}
+
 /* ---------- 화면: 손익/점검 ---------- */
 function stat(label, value, c) { return '<div class="stat"><span>' + esc(label) + '</span><b class="num ' + (c || "") + '">' + value + "</b></div>"; }
 function renderProfit() {
@@ -587,19 +606,20 @@ function renderProfit() {
   if (inp.value === "" && last !== null) inp.value = last;
   const price = parseFloat(inp.value);
   const ok = isFinite(price);
-  const unreal = ok && r.qty ? r.qty * (price - r.avg) : 0;
+  const sellFee = ok && r.qty ? feeOf({ qty: r.qty, price }) : 0;   // 지금 전량 매도한다면 내야 할 수수료
+  const unreal = ok && r.qty ? r.qty * (price - r.avg) - sellFee : 0;
   const value = ok ? r.qty * price : 0;
   $("profitStats").innerHTML =
     stat("보유 수량", fmt(r.qty) + "주") +
-    stat("평균 단가", fmt(r.avg, 1)) +
+    stat("평균 단가(매수 수수료 포함)", fmt(r.avg, 1)) +
     stat("실현 손익", signed(r.realized), cls(r.realized)) +
-    stat("평가 손익", ok ? signed(unreal) : "-", ok ? cls(unreal) : "") +
+    stat("평가 손익(예상 매도 수수료 차감)", ok ? signed(unreal) : "-", ok ? cls(unreal) : "") +
     stat("총 손익", ok ? signed(r.realized + unreal) : "-", ok ? cls(r.realized + unreal) : "") +
     stat("평가 금액", ok ? fmt(value) : "-") +
     stat("현금", fmt(r.cash)) +
     stat("누적 수수료", fmt(r.fees)) +
     stat("차입금 잔액", fmt(r.debt), r.debt > 0 ? "neg" : "") +
-    stat("순자산(평가금액+현금−차입금)", ok ? fmt(value + r.cash - r.debt) : "-");
+    stat("순자산(평가금액+현금−차입금−예상 매도 수수료)", ok ? fmt(value + r.cash - r.debt - sellFee) : "-");
 }
 function renderReview() {
   const s = data.settings, r = replay(data.trades), m = calcMDD();
@@ -738,6 +758,7 @@ function init() {
   $("saveClose").addEventListener("click", saveClose);
   ["idx", "price", "hold"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") calc(); }));
   $("addTrade").addEventListener("click", addTrade);
+  ["tQty", "tPrice", "tFee"].forEach(id => $(id).addEventListener("input", updateFeePreview));
   $("saveApplied").addEventListener("click", saveApplied);
   $("pPrice").addEventListener("input", renderProfit);
   $("saveSettings").addEventListener("click", saveSettings);
