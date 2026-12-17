@@ -328,6 +328,10 @@ groups.push({type:'tail',lo,hi:null,q:tailQ,c:tailC});
 /*MERGE_START*/{const out=[];let cur=null;
 const mg=(a,b)=>({type:a.type==='first'?'first':(b.type==='tail'?'tail':'normal'),lo:a.lo,hi:b.hi,q:a.q+b.q,c:a.c+b.c});
 for(const g of groups){
+/* 시세 괴리 체크 시 추가된 고가 구간(wide/tail)은 합치지 않고 그대로 보여줌 */
+if(expanded&&(g.type==='wide'||g.type==='tail')){
+if(cur){if(out.length&&cur.q*100<=7*r.qty)out[out.length-1]=mg(out[out.length-1],cur);else out.push(cur);cur=null}
+out.push({...g});continue}
 if(!cur){if(g.q*100>7*r.qty){out.push({...g});continue}cur={...g}}else cur=mg(cur,g);
 if(cur.q*10>=r.qty){out.push(cur);cur=null}}
 if(cur){if(out.length&&cur.q*100<=7*r.qty)out[out.length-1]=mg(out[out.length-1],cur);else out.push(cur)}
