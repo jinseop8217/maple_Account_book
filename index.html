@@ -443,7 +443,7 @@ if(raw>300){$('bt').innerHTML='';$('bhint').textContent=`구간 단위가 너무
 $('bhint').textContent=`보유 ${F(r.qty)}개, 평균 원가 ${F(avg)}. 단위 ${wd(u)}로 나눈 ${F(raw)}개 구간이 ${F(out.length)}개로 표시돼요.`;
 let cum=0;
 $('bt').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>비중<th>누적 비중<th>평균 원가</tr>'+out.map((g,i)=>{cum+=g.q;
-const label=out.length===1?'전체':i===0?`${F(g.hi)} 미만`:i===out.length-1?`${F(g.lo)} 이상`:`${F(g.lo)} 이상 ~ ${F(g.hi)} 미만`;
+const label=out.length===1?'전체':i===0?`${F(g.hi)} 미만`:`${F(g.lo)} 이상 ~ ${F(g.hi)} 미만`;
 return`<tr><td class="l">${label}<td>${F(g.q)}<td>${(g.q/r.qty*100).toFixed(2)}%<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(g.c/g.q)}</tr>`}).join('')}
 function led(){
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
