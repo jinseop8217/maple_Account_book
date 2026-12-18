@@ -197,7 +197,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     </div>
     <div class="hint num" id="feePreview" aria-live="polite"></div>
     <div class="actions" style="margin-top:8px"><button class="primary" id="addTrade">장부에 추가</button></div>
-    <div class="hint">이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
+    <div class="hint">이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 이미 기록한 거래도 수수료율이 바뀌면 자동으로 다시 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
     <div class="field" style="margin-top:16px;max-width:360px">
       <label for="appliedInput">마지막으로 맞춘 목표 비중(%)</label>
       <div class="actions" style="margin-top:0">
@@ -216,7 +216,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <input id="pPrice" class="num" type="number" inputmode="decimal" step="any">
     </div>
     <div class="stats" id="profitStats"></div>
-    <div class="hint" style="margin-top:10px">수수료는 설정의 수수료율(또는 거래별 직접 입력값)로 매수·매도 각각 반영하고, 이자는 반영하지 않습니다.</div>
+    <div class="hint" style="margin-top:10px">수수료는 설정의 수수료율(또는 거래별 직접 입력값)로 매수·매도 각각 계산합니다. 실현손익은 MTS처럼 매도 수수료만 차감하고, 매수 수수료는 현금·차입금에 반영됩니다(설정에서 변경 가능). 이자는 반영하지 않습니다.</div>
   </section>
 
   <section class="panel tabpanel" id="tab-review" hidden>
@@ -279,14 +279,16 @@ const DEFAULTS = {
   mdd_alert: 10,
   fee_rate: 0.0146,       // 매매 수수료율(%) - 매수·매도 각각 적용 (실제 체결 수수료 3건으로 역산)
   fee_unit: 10,           // 수수료 절사 단위(원). MTS는 10원 미만 절사
+  buy_fee_in_cost: 0,     // 1=매수 수수료를 평균단가에 포함, 0=MTS 방식(실현손익에는 매도 수수료만 차감)
   bands: [[5500, 10], [5400, 20], [5300, 40], [5200, 60], [5100, 80],
           [5000, 100], [4900, 110], [4800, 120], [4700, 130], [4600, 140]]
 };
-const NUM_KEYS = ["base_budget", "max_borrow", "round_up", "low_pct", "mdd_alert", "fee_rate", "fee_unit"];
+const NUM_KEYS = ["base_budget", "max_borrow", "round_up", "low_pct", "mdd_alert", "fee_rate", "fee_unit", "buy_fee_in_cost"];
 const LABELS = {
   base_budget: "기준 투자금(원, 비중 100%)", max_borrow: "최대 차입 한도(원)",
   round_up: "목표 수량 처리 (1=올림, 0=버림)", low_pct: "최하단 구간 비중(%)", mdd_alert: "MDD 경고 기준(%)",
-  fee_rate: "매매 수수료율(%, 매수·매도 각각)", fee_unit: "수수료 절사 단위(원, 1=절사 안 함)"
+  fee_rate: "매매 수수료율(%, 매수·매도 각각)", fee_unit: "수수료 절사 단위(원, 1=절사 안 함)",
+  buy_fee_in_cost: "매수 수수료를 평균단가에 포함 (0=MTS 방식, 1=포함)"
 };
 const KEY = "mean-reversion-ledger-v1";
 const VERSION = 4;
@@ -359,8 +361,9 @@ function replay(trades, upto, noFee) {
     const amt = t.qty * t.price, fee = feeOf(t, noFee);
     fees += fee;
     if (t.side === "buy") {
-      const cost = amt + fee;                  // 매수 수수료는 취득원가에 포함
-      avg = (avg * qty + cost) / (qty + t.qty);
+      const cost = amt + fee;                  // 현금 지출은 항상 수수료 포함
+      const basis = data.settings.buy_fee_in_cost ? cost : amt;   // MTS 방식: 평균단가에는 수수료 미포함
+      avg = (avg * qty + basis) / (qty + t.qty);
       qty += t.qty;
       const useCash = Math.min(cash, cost);    // 현금이 부족하면 필요한 만큼만 차입
       cash -= useCash; debt += cost - useCash;
@@ -611,7 +614,7 @@ function renderProfit() {
   const value = ok ? r.qty * price : 0;
   $("profitStats").innerHTML =
     stat("보유 수량", fmt(r.qty) + "주") +
-    stat("평균 단가(매수 수수료 포함)", fmt(r.avg, 1)) +
+    stat(data.settings.buy_fee_in_cost ? "평균 단가(매수 수수료 포함)" : "평균 단가(수수료 제외)", fmt(r.avg, 1)) +
     stat("실현 손익", signed(r.realized), cls(r.realized)) +
     stat("평가 손익(예상 매도 수수료 차감)", ok ? signed(unreal) : "-", ok ? cls(unreal) : "") +
     stat("총 손익", ok ? signed(r.realized + unreal) : "-", ok ? cls(r.realized + unreal) : "") +
@@ -688,25 +691,42 @@ function calibrate() {
   const before = replay(data.trades.slice(0, idx), null, true);
   const after = replay(data.trades.slice(0, idx + 1), null, true);
   const gross = after.realized - before.realized;      // 수수료 반영 전 장부 손익
-  const base = before.avg * t.qty + t.qty * t.price;   // 매수금액(팔린 수량분) + 매도금액
+  const both = !!data.settings.buy_fee_in_cost;
+  const base = both ? before.avg * t.qty + t.qty * t.price : t.qty * t.price;   // 수수료가 붙은 거래금액(MTS 방식은 매도금액만)
   const diff = gross - mts;
   let html = '<ul class="notes" style="margin-top:0"><li class="num">장부 손익(수수료 전): ' + signed(gross) + "원</li>" +
     '<li class="num">MTS 손익: ' + signed(mts) + "원 → 차이 " + fmt(diff) + "원</li>" +
-    '<li class="num">기준 금액(매수 ' + fmt(before.avg * t.qty) + " + 매도 " + fmt(t.qty * t.price) + "): " + fmt(base) + "원</li>";
+    '<li class="num">수수료 기준 금액(' + (both ? "매수 " + fmt(before.avg * t.qty) + " + 매도 " + fmt(t.qty * t.price) : "매도금액") + "): " + fmt(base) + "원</li>";
   if (!(diff > 0) || !(base > 0)) {
     out.innerHTML = html + "</ul><div class='sub'>MTS 손익이 장부 손익보다 크거나 같아 수수료를 역산할 수 없습니다. 선택한 거래가 맞는지 확인하세요.</div>"; return;
   }
-  calRate = Math.round(diff / base * 100 * 1e5) / 1e5;
   const keep = data.settings.fee_rate;
-  data.settings.fee_rate = calRate;
-  const b2 = replay(data.trades.slice(0, idx)), a2 = replay(data.trades.slice(0, idx + 1));
+  const sim = r => {                                   // 수수료율 r로 이 거래 손익을 다시 계산
+    data.settings.fee_rate = r;
+    return replay(data.trades.slice(0, idx + 1)).realized - replay(data.trades.slice(0, idx)).realized;
+  };
+  const est = diff / base * 100;
+  let lo = null, hi = null;
+  for (let k = Math.floor(est * 0.8 * 1e5); k <= Math.ceil(est * 1.3 * 1e5); k++) {   // 10원 절사까지 반영해 MTS 손익과 일치하는 구간 탐색
+    if (Math.abs(sim(k / 1e5) - mts) < 0.5) { if (lo === null) lo = k / 1e5; hi = k / 1e5; }
+  }
+  calRate = lo !== null ? Math.round((lo + hi) / 2 * 1e5) / 1e5 : Math.round(est * 1e5) / 1e5;
+  const simPnl = sim(calRate);
   data.settings.fee_rate = keep;
-  html += '<li class="num"><b>추정 수수료율: ' + calRate + "%</b> (매수·매도 각각)</li>" +
-    '<li class="num">이 수수료율로 다시 계산하면 이 거래 손익 ≈ ' + signed(a2.realized - b2.realized, 0) + "원</li></ul>" +
-    '<div class="actions"><button class="primary" id="calApply">이 수수료율 적용</button></div>' +
-    '<div class="hint">MTS가 수수료를 10원 단위로 절사하면 수십 원 이내의 차이가 남을 수 있습니다. 거래별로 정확히 맞추려면 장부 입력 시 ‘수수료(원)’를 직접 넣으세요.</div>';
+  const inRange = lo !== null && keep >= lo && keep <= hi;
+  html += (lo !== null
+      ? '<li class="num">MTS 손익과 일치하는 수수료율 범위: ' + lo + "% ~ " + hi + "% (10원 절사 반영)</li>"
+      : '<li class="num">단순 추정 수수료율: ' + calRate + "%</li>") +
+    '<li class="num">이 수수료율로 다시 계산하면 이 거래 손익 ≈ ' + signed(simPnl, 0) + "원</li></ul>";
+  if (inRange) {
+    html += '<div class="sub">현재 설정(' + keep + '%)이 이 범위 안에 있어 그대로 두면 됩니다.</div>';
+  } else {
+    html += '<div class="actions"><button class="primary" id="calApply">' + calRate + '%로 적용</button></div>';
+  }
+  html += '<div class="hint">거래 하나만으로는 범위가 넓게 나옵니다. 여러 거래의 실제 수수료를 알면 더 정확해지고, 거래별로 정확히 맞추려면 장부 입력 시 ‘수수료(원)’를 직접 넣으세요.</div>';
   out.innerHTML = html;
-  $("calApply").addEventListener("click", () => {
+  const ab = $("calApply");
+  if (ab) ab.addEventListener("click", () => {
     data.settings.fee_rate = calRate; save(); renderSettings(); renderAll();
     toast("수수료율 " + calRate + "%를 적용했습니다. 기존 거래의 손익도 다시 계산됩니다.");
   });
