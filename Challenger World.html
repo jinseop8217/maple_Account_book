@@ -46,6 +46,9 @@ input[type=number]{width:64px;padding:4px;border:1px solid var(--line);border-ra
 <button class="btn" id="go">분석</button>
 <span id="msg" class="mute"></span>
 <div id="grp"></div>
+<p class="mute" style="margin:18px 0 4px">이름이 달라도 같은 품목이면 합치기 (옵션은 이미 무시해요)</p>
+<input id="a1" placeholder="합칠 이름" style="padding:6px"> → <input id="a2" placeholder="대표 이름" style="padding:6px">
+<button class="btn ghost" id="aadd">합치기</button><div id="alist"></div>
 </section>
 
 <section id="pnl">
@@ -64,10 +67,13 @@ input[type=number]{width:64px;padding:4px;border:1px solid var(--line);border-ra
 </main>
 <script>
 const K='chal_ledger_v1';
-let S={ledger:[],tracked:[],fee:3,seq:0};
+let S={ledger:[],tracked:[],fee:3,seq:0,alias:{'미카엘의 새 안경':'미카엘라의 새 안경'}};
 try{const r=localStorage.getItem(K);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
+const al=n=>S.alias[n]||n;
+function migrate(){S.ledger.forEach(e=>{e.raw=e.raw||e.key;e.key=al(e.name)});S.tracked=[...new Set(S.tracked.map(t=>{const e=S.ledger.find(x=>x.raw===t);return e?e.key:al(t)}))]}
+migrate();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function pkr(s){let t=0,m;const r=/(\d[\d,]*)\s*(조|억|만)?/g;while(m=r.exec(s))t+=+m[1].replace(/,/g,'')*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t}
 function fk(n){n=Math.round(n);if(!n)return'0';const a=Math.abs(n),p=[],e=Math.floor(a/1e8),m=Math.floor(a%1e8/1e4),r=a%1e4;if(e)p.push(e.toLocaleString()+'억');if(m)p.push(m+'만');if(r)p.push(r);return(n<0?'-':'')+p.join(' ')}
@@ -83,8 +89,8 @@ function parse(text){
     const name=r[1],ix=r.indexOf('개당');let qty=1,total,opts='';
     if(ix>=0){const q=(r[2]||'').match(/^([\d,]+)개$/);qty=q?+q[1].replace(/,/g,''):1;total=pkr(r[r.lastIndexOf('메소')-1])}
     else{total=pkr(r[r.length-2]);opts=r.slice(2,r.length-2).join(' ')}
-    const type=m[1]==='구매완료'?'buy':'sell',key=name+(opts?' '+opts:'');
-    recs.push({type,date:m[2],name,opts,key,qty,total,sig:[type,key,qty,total,m[2]].join('|')});
+    const type=m[1]==='구매완료'?'buy':'sell',raw=name+(opts?' '+opts:''),key=al(name);
+    recs.push({type,date:m[2],name,opts,raw,key,qty,total,sig:[type,raw,qty,total,m[2]].join('|')});
   }
   return{recs,ign};
 }
@@ -110,7 +116,7 @@ function drawGrp(){
   $('add').onclick=()=>{
     let n=0;const keep=S.tracked.filter(k=>!cur.some(x=>x.key===k));S.tracked=keep;
     document.querySelectorAll('#grp input').forEach(c=>{if(!c.checked)return;const x=cur[+c.dataset.i];S.tracked.push(x.key);
-      x.recs.filter(r=>r.isNew).reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true});n++})});
+      x.recs.filter(r=>r.isNew).reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true});n++})});
     save();cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${n}건을 장부에 추가했어요.`;render();
   };
 }
@@ -126,8 +132,10 @@ function calc(){
   }
   return{rows,lots,pl,sellNet,cost};
 }
+function drawAl(){$('alist').innerHTML=Object.entries(S.alias).map(([a,b])=>`<div class="mute">${esc(a)} → ${esc(b)} <button class="x" data-a="${esc(a)}">✕</button></div>`).join('')}
+$('aadd').onclick=()=>{const a=$('a1').value.trim(),b=$('a2').value.trim();if(!a||!b||a===b)return;S.alias[a]=b;migrate();save();$('a1').value=$('a2').value='';render()};
 function render(){
-  $('fee').value=S.fee;const R=calc();
+  drawAl();$('fee').value=S.fee;const R=calc();
   $('sum').innerHTML=`<div class="mute">실현손익<b class="${cls(R.pl)}">${fk(R.pl)}</b></div><div class="mute">판매 수령액<b>${fk(R.sellNet)}</b></div><div class="mute">판매 원가<b>${fk(R.cost)}</b></div>`;
   $('led').innerHTML='<tr><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">금액</th><th>W</th><th class="n">원가</th><th class="n">손익</th><th></th></tr>'+
   (R.rows.length?[...R.rows].reverse().map(({e,c,net,p,miss})=>e.type==='buy'?
@@ -142,13 +150,14 @@ document.addEventListener('change',e=>{
   if(e.target.id==='fee'){S.fee=+e.target.value||0;save();render()}
 });
 document.addEventListener('click',e=>{
+  const a=e.target.dataset.a;if(a){delete S.alias[a];migrate();save();render();return}
   const d=e.target.dataset.d;if(d&&confirm('이 기록을 삭제할까요?')){S.ledger=S.ledger.filter(v=>v.id!=d);save();render()}
 });
 $('wOn').onclick=()=>{S.ledger.forEach(e=>e.w=true);save();render()};
 $('wOff').onclick=()=>{S.ledger.forEach(e=>e.w=false);save();render()};
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='chal_ledger.json';a.click()};
 $('imb').onclick=()=>$('file').click();
-$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{S=Object.assign(S,JSON.parse(r.result));save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{S=Object.assign(S,JSON.parse(r.result));migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')});
 render();
