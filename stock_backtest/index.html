@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>주식 단타 매매 도우미</title>
+<title>주식 단타 매매 테스트</title>
 <style>
 :root{color-scheme:light dark;--bg:#f3f6f8;--card:#fff;--ink:#16232e;--line:#c5d0d9;--ac:#0b6e75;--bad:#b3261e}
 @media(prefers-color-scheme:dark){:root{--bg:#121a21;--card:#1a242d;--ink:#e3eaf0;--line:#3a4854;--ac:#4fc1c6;--bad:#ff8a80}}
@@ -12,25 +12,20 @@ button{margin:14px 8px 0 0;padding:9px 16px;border:0;background:var(--ac);color:
 table{border-collapse:collapse;width:100%;margin-top:16px;font-variant-numeric:tabular-nums}
 td,th{border-bottom:1px solid var(--line);padding:6px;text-align:right}td:first-child,th:first-child{text-align:left}
 #msg{white-space:pre-wrap;color:var(--bad);margin-top:12px}.wrap{overflow-x:auto}
+button[aria-pressed=false]{background:transparent;color:var(--ac);border:1px solid var(--ac)}
 </style></head><body>
 <h1>TIGER 200 분할매매 백테스트</h1>
+<nav><button id="tab1" aria-pressed="true">백테스트</button><button id="tab2" aria-pressed="false">연도별 의견</button></nav>
+<section id="p1">
 <label>KOSPI 일별 종가<small>날짜,종가</small></label><textarea id="k" placeholder="날짜,종가&#10;2021-01-04,2944.45"></textarea>
 <label>TIGER 200 일별 종가<small>날짜,종가</small></label><textarea id="t" placeholder="날짜,종가&#10;2021-01-04,40500"></textarea>
 <label>분배금<small>회차,분배락일,지급기준일,지급일,주당분배금(원). 세금 15.4% 차감. 분배금이 없는 분기는 "2025Q2 없음".</small></label><textarea id="d" placeholder="1월,2021-01-28,2021-01-29,2021-02-02,200"></textarea>
 <label>초기 기준 지수<small>비워 두면 첫날 KOSPI 종가를 500 단위로 반올림합니다.</small><input id="base" type="number"></label>
-<label>비중 구간표<small>"비교 기준지수와의 차이 비중". 위에서부터 처음 맞는 줄을 적용합니다. 수수료 0.0145% 고정.</small></label><textarea id="b">&lt;=-500 150
-&lt;=-400 140
-&lt;=-300 130
-&lt;=-200 120
-&lt;=-100 110
-&lt;100 100
-&lt;200 82
-&lt;300 64
-&lt;400 46
-&lt;500 28
-&gt;=500 10</textarea>
+
 <button id="run">백테스트 실행</button>
 <div id="msg" role="alert"></div><div class="wrap" id="out"></div>
+</section>
+<section id="p2" hidden><div class="row"><label>연도<input id="year" type="number" placeholder="2021"></label></div><button id="add">연도 추가</button><div id="notes"></div><small id="saved" role="status">의견은 이 브라우저에만 저장됩니다.</small></section>
 <script>
 const CAP=2500000,SEED=5000000,$=id=>document.getElementById(id);
 const won=v=>Math.round(v).toLocaleString('ko-KR')+'원',pc=v=>(v*100).toFixed(2)+'%';
@@ -44,9 +39,8 @@ function prices(id,name){const map=new Map;lines(id).forEach((l,i)=>{const c=l.m
  const v=Number(c[2].replace(/,/g,''));if(!(v>0))fail(`${name} ${d} 종가 오류`);
  if(map.has(d)&&map.get(d)!=v)fail(`${name} ${d} 날짜가 서로 다른 값으로 중복`);map.set(d,v)});
  if(!map.size)fail(name+' 데이터를 붙여넣어 주세요.');return map}
-function bands(){const r=lines('b').map(l=>{const m=l.match(/^(<=|>=|<|>)\s*([+-]?[\d.]+)\s+([\d.]+)%?$/);
- if(!m)fail('구간표 형식 오류: '+l);const p=+m[3];if(p<10||p>150)fail('비중은 10~150%: '+l);return{op:m[1],x:+m[2],p}});
- if(!r.length)fail('비중 구간표를 입력해 주세요.');return r}
+// 고정 비중 구간 (기준지수와의 차이)
+const BANDS=[['<=',-500,150],['<=',-400,140],['<=',-300,130],['<=',-200,120],['<=',-100,110],['<',100,100],['<',200,82],['<',300,64],['<',400,46],['<',500,28],['>=',500,10]].map(([op,x,p])=>({op,x,p}));
 function dividends(dates){const list=[],have=new Set,q=d=>d.slice(0,4)+'Q'+Math.ceil(+d.slice(5,7)/3);
  for(const l of lines('d')){if(l.startsWith('회차'))continue;
   const n=l.match(/^(\d{4}Q[1-4])[\s,]+없음$/i);if(n){have.add(n[1].toUpperCase());continue}
@@ -106,7 +100,8 @@ $('run').onclick=()=>{$('msg').textContent='';$('out').innerHTML='';
   const K=prices('k','KOSPI'),T=prices('t','TIGER 200'),dates=[...K.keys()].sort(),both=dates.filter(d=>T.has(d));
   if(!both.length)fail('두 데이터에 겹치는 날짜가 없습니다.');
   const base=Number($('base').value)||Math.round(K.get(both[0])/500)*500;
-  const o={K,T,dates,base,bands:bands(),div:dividends(both)};
+  addYears([...new Set(both.map(d=>d.slice(0,4)))]);
+  const o={K,T,dates,base,bands:BANDS,div:dividends(both)};
   const R=['A','B'].map(m=>({m,r:sim(o,m,true),g:sim(o,m,false)}));
   const items=[['최종 자산',x=>won(x.r.total)],['누적 수익률 (비용 반영 후)',x=>pc(x.r.ret)],['수익률 (비용 반영 전)',x=>pc(x.g.ret)],['최대 낙폭 MDD',x=>pc(x.r.mdd)],['최대 차입금',x=>won(x.r.loan)],['총매수 금액',x=>won(x.r.buy)],['총매도 금액',x=>won(x.r.sell)],['매수 / 매도 횟수',x=>x.r.nb+' / '+x.r.ns],['수수료',x=>won(x.r.fees)],['받은 분배금(세후)',x=>won(x.r.div)],['지급일이 기간 밖인 분배',x=>x.r.unpaid+'건'],['최종 보유 수량',x=>x.r.qty+'주'],['현금 잔액',x=>won(Math.max(0,x.r.cash))],['차입금',x=>won(Math.max(0,-x.r.cash))]];
   const only=[...T.keys()].filter(d=>!K.has(d)).length;
@@ -120,4 +115,15 @@ $('run').onclick=()=>{$('msg').textContent='';$('out').innerHTML='';
   }
  }catch(e){$('msg').textContent=e.message}
 };
+// 연도별 의견
+const KEY='t200_year_notes';let notes={};
+try{notes=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(notes));$('saved').textContent='저장됨 (이 브라우저)'}catch(e){$('saved').textContent='저장하지 못했습니다. 내용을 따로 복사해 두세요.'}}
+function draw(){$('notes').innerHTML='';
+ for(const y of Object.keys(notes).sort()){const l=document.createElement('label'),a=document.createElement('textarea');
+  l.textContent=y+'년 의견';a.value=notes[y];a.oninput=()=>{notes[y]=a.value;store()};l.append(a);$('notes').append(l)}}
+function addYears(list){for(const y of list)if(!(y in notes))notes[y]='';draw()}
+$('add').onclick=()=>{const y=$('year').value;if(/^(19|20)\d\d$/.test(y)){addYears([y]);store()}else $('saved').textContent='연도를 4자리로 입력해 주세요.'};
+function show(n){for(const i of [1,2]){$('p'+i).hidden=i!=n;$('tab'+i).setAttribute('aria-pressed',i==n)}}
+$('tab1').onclick=()=>show(1);$('tab2').onclick=()=>show(2);draw();
 </script></body></html>
