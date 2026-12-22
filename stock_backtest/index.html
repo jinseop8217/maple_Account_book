@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>주식 단타 매매 도우미</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f8;--card:#fff;--ink:#16232e;--line:#c5d0d9;--ac:#0b6e75;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#121a21;--card:#1a242d;--ink:#e3eaf0;--line:#3a4854;--ac:#4fc1c6;--bad:#ff8a80}}
+body{margin:0 auto;max-width:860px;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,sans-serif}
+textarea,input{box-sizing:border-box;width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:8px;font:inherit}
+textarea{height:130px}label{display:block;margin-top:14px;font-weight:600}small{display:block;opacity:.75}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+button{margin:14px 8px 0 0;padding:9px 16px;border:0;background:var(--ac);color:var(--bg);font:inherit;font-weight:600;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin-top:16px;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:6px;text-align:right}td:first-child,th:first-child{text-align:left}
+#msg{white-space:pre-wrap;color:var(--bad);margin-top:12px}.wrap{overflow-x:auto}
+</style></head><body>
+<h1>TIGER 200 분할매매 백테스트</h1>
+<label>KOSPI 일별 종가<small>한 줄에 "날짜 종가" (탭 또는 공백 구분, 뒤의 다른 열은 무시)</small></label><textarea id="k" placeholder="2025-01-02	2398.94"></textarea>
+<label>TIGER 200 일별 종가</label><textarea id="t" placeholder="2025-01-02	32,000"></textarea>
+<label>비중 구간표<small>초기 기준 지수일 때의 값. 한 줄에 "비교 지수 비중". 위에서부터 처음 맞는 줄을 적용합니다. 비교: &lt;= &lt; &gt;= &gt;<br>예 형식: &lt;=4500 150 / &lt;4700 130 / … / &gt;=5500 10</small></label><textarea id="b"></textarea>
+<div class="row"><label>초기 기준 지수<input id="base" type="number"></label><label>수수료(%)<input id="fee" type="number" step="any" value="0.0145"></label><label>슬리피지(%)<input id="slip" type="number" step="any" value="0"></label></div>
+<label>분배금<small>"분배락일 지급일 주당금액". 분배금이 없는 분기는 "2025Q2 없음". 빠진 분기는 실행할 때 알려 드립니다. 세금 15.4% 차감.</small></label><textarea id="d" placeholder="2025-04-29 2025-05-07 150"></textarea>
+<button id="run">백테스트 실행</button>
+<div id="msg" role="alert"></div><div class="wrap" id="out"></div>
+<script>
+const CAP=2500000,SEED=5000000,$=id=>document.getElementById(id);
+const won=v=>Math.round(v).toLocaleString('ko-KR')+'원',pc=v=>(v*100).toFixed(2)+'%';
+const fail=m=>{throw new Error(m)};
+const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
+function day(s){const m=(s||'').match(/^(\d{4}|\d{2})[-./](\d{1,2})[-./](\d{1,2})\.?$/);if(!m)return null;
+ const y=m[1].length==2?'20'+m[1]:m[1],r=`${y}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`,x=new Date(r);
+ return !isNaN(x)&&x.toISOString().slice(0,10)==r?r:null}
+function prices(id,name){const map=new Map;lines(id).forEach((l,i)=>{const c=l.split(/\s+/),d=day(c[0]);
+ if(!d){if(/^\d/.test(l))fail(`${name} ${i+1}번째 줄 날짜 오류: ${l}`);return}
+ const v=Number((c[1]||'').replace(/,/g,''));if(!(v>0))fail(`${name} ${d} 종가 오류`);
+ if(map.has(d)&&map.get(d)!=v)fail(`${name} ${d} 날짜가 서로 다른 값으로 중복`);map.set(d,v)});
+ if(!map.size)fail(name+' 데이터를 붙여넣어 주세요.');return map}
+function bands(){const r=lines('b').map(l=>{const m=l.replace(/,/g,'').match(/^(<=|>=|<|>)\s*([\d.]+)\s+([\d.]+)%?$/);
+ if(!m)fail('구간표 형식 오류: '+l);const p=+m[3];if(p<10||p>150)fail('비중은 10~150%: '+l);return{op:m[1],x:+m[2],p}});
+ if(!r.length)fail('비중 구간표를 입력해 주세요.');return r}
+function dividends(dates){const list=[],have=new Set,q=d=>d.slice(0,4)+'Q'+Math.ceil(+d.slice(5,7)/3);
+ for(const l of lines('d')){const c=l.split(/\s+/);if(/^\d{4}Q[1-4]$/i.test(c[0])&&c[1]=='없음'){have.add(c[0].toUpperCase());continue}
+  const ex=day(c[0]),pay=day(c[1]),per=Number((c[2]||'').replace(/,/g,''));
+  if(!ex||!pay||pay<ex||!(per>0))fail('분배금 형식 오류: '+l);list.push({ex,pay,per});have.add(q(ex))}
+ const miss=[...new Set(dates.map(q))].filter(x=>!have.has(x));
+ if(miss.length)fail('아래 분기의 분배금 데이터를 입력해 주세요. 없었다면 "분기 없음"으로 적어 주세요.\n'+miss.join(', '));
+ return list}
+function sim(o,mode,cost){
+ const fr=cost?o.fee:0,sr=cost?o.slip:0;
+ let base=o.base,qty=0,cash=SEED,last=null,low=0,high=0,pend=0,due=false,peak=SEED,price=0,total=SEED;
+ const div=o.div.map(x=>({...x,q:null,done:false})),rows=[],
+ s={mdd:0,loan:0,buy:0,sell:0,nb:0,ns:0,fees:0,slip:0,div:0};
+ for(const d of o.dates){
+  const K=o.K.get(d),has=o.T.has(d);
+  if(pend){base+=pend;pend=0;low=high=0;due=true}
+  const sh=base-o.base,band=o.bands.find(b=>{const x=b.x+sh;return b.op=='<='?K<=x:b.op=='<'?K<x:b.op=='>='?K>=x:K>x});
+  if(!band)fail(`${d} KOSPI ${K}에 맞는 비중 구간이 없습니다 (기준 ${base}).`);
+  let act='',n=0,fee=0,got=0,note='';
+  if(has){
+   price=o.T.get(d);
+   for(const v of div){
+    if(v.q===null&&d>=v.ex)v.q=qty;
+    if(!v.done&&v.q!==null&&d>=v.pay){const a=Math.floor(v.q*v.per*(1-.154));cash+=a;got+=a;s.div+=a;v.done=true}
+   }
+   let trade=band.p!==last;
+   if(due){due=false;if(mode=='A')trade=true;else{trade=false;last=band.p;note='기준 변경, 대기'}}
+   if(trade){
+    const goal=Math.ceil(SEED*band.p/100/price-1e-9);
+    if(goal>qty){
+     const px=price*(1+sr);n=goal-qty;
+     const max=Math.max(0,Math.floor((cash+CAP)/(px*(1+fr))));
+     if(n>max){n=max;note='차입 한도로 수량 축소'}
+     while(n>0&&cash-n*px-Math.round(n*px*fr)<-CAP){n--;note='차입 한도로 수량 축소'}
+     if(n){fee=Math.round(n*px*fr);cash-=n*px+fee;qty+=n;act='매수';s.buy+=n*px;s.nb++;s.slip+=n*(px-price)}
+    }else if(goal<qty){
+     const px=price*(1-sr);n=qty-goal;fee=Math.round(n*px*fr);cash+=n*px-fee;qty-=n;act='매도';s.sell+=n*px;s.ns++;s.slip+=n*(price-px)
+    }
+    s.fees+=fee;last=band.p
+   }
+  }else note='TIGER 종가 없음';
+  const loan=Math.max(0,-cash);total=cash+qty*price;
+  const again=SEED+qty*price-s.buy+s.sell-s.fees+s.div;
+  if(Math.abs(again-total)>1||loan>CAP+.01||qty<0)fail(d+' 회계 검증 실패');
+  s.loan=Math.max(s.loan,loan);peak=Math.max(peak,total);s.mdd=Math.max(s.mdd,1-total/peak);
+  rows.push([d,K,has?price:'',base,band.p,act,n||'',Math.round(fee),got,qty,Math.round(qty*price),Math.round(Math.max(0,cash)),Math.round(loan),Math.round(total),note]);
+  if(K<=base-500){low++;high=0}else if(K>=base+500){high++;low=0}else low=high=0;
+  if(low>=3)pend=-500;else if(high>=5)pend=500;
+ }
+ const unpaid=div.filter(v=>!v.done&&v.q>0).length;
+ return{...s,rows,total,qty,cash,unpaid,ret:total/SEED-1}
+}
+const HEAD='날짜,KOSPI,TIGER200,기준지수,목표비중,매매,수량,수수료,분배금,보유수량,평가금액,현금,차입금,총자산,비고';
+const csv=r=>HEAD+'\n'+r.rows.map(x=>x.join(',')).join('\n');
+$('run').onclick=()=>{$('msg').textContent='';$('out').innerHTML='';
+ try{
+  const K=prices('k','KOSPI'),T=prices('t','TIGER 200'),dates=[...K.keys()].sort(),both=dates.filter(d=>T.has(d));
+  if(!both.length)fail('두 데이터에 겹치는 날짜가 없습니다.');
+  const base=Number($('base').value),fee=$('fee').value/100,slip=$('slip').value/100;
+  if(!(base>0))fail('초기 기준 지수를 입력해 주세요.');if(!(fee>=0&&slip>=0))fail('비용은 0 이상이어야 합니다.');
+  const o={K,T,dates,base,fee,slip,bands:bands(),div:dividends(both)};
+  const R=['A','B'].map(m=>({m,r:sim(o,m,true),g:sim(o,m,false)}));
+  const items=[['최종 자산',x=>won(x.r.total)],['누적 수익률 (비용 반영 후)',x=>pc(x.r.ret)],['수익률 (비용 반영 전)',x=>pc(x.g.ret)],['최대 낙폭 MDD',x=>pc(x.r.mdd)],['최대 차입금',x=>won(x.r.loan)],['총매수 금액',x=>won(x.r.buy)],['총매도 금액',x=>won(x.r.sell)],['매수 / 매도 횟수',x=>x.r.nb+' / '+x.r.ns],['수수료 + 슬리피지',x=>won(x.r.fees+x.r.slip)],['받은 분배금(세후)',x=>won(x.r.div)],['지급일이 기간 밖인 분배',x=>x.r.unpaid+'건'],['최종 보유 수량',x=>x.r.qty+'주'],['현금 잔액',x=>won(Math.max(0,x.r.cash))],['차입금',x=>won(Math.max(0,-x.r.cash))]];
+  const only=[...T.keys()].filter(d=>!K.has(d)).length;
+  $('out').innerHTML=`<p>${dates[0]} ~ ${dates.at(-1)}, 결합 ${both.length}일. TIGER 종가 없음 ${dates.length-both.length}일, KOSPI 없어 제외 ${only}일.<br>일별 회계·차입 한도 검증 통과.</p><table><tr><th>항목</th><th>A 바로 리밸런싱</th><th>B 다음 변화까지 대기</th></tr>${items.map(([n,f])=>`<tr><td>${n}</td>${R.map(x=>`<td>${f(x)}</td>`).join('')}</tr>`).join('')}</table>`;
+  for(const x of R){
+   const save=document.createElement('button');save.textContent=x.m+' 장부 CSV 저장';
+   save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv(x.r)],{type:'text/csv'}));a.download=`ledger_${x.m}.csv`;a.click()};
+   const copy=document.createElement('button');copy.textContent=x.m+' 장부 복사';
+   copy.onclick=()=>navigator.clipboard.writeText(csv(x.r)).then(()=>copy.textContent=x.m+' 복사됨',()=>$('msg').textContent='복사하지 못했습니다. CSV 저장을 사용해 주세요.');
+   $('out').append(save,copy)
+  }
+ }catch(e){$('msg').textContent=e.message}
+};
+</script></body></html>
