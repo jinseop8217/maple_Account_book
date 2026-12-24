@@ -240,7 +240,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <textarea id="history" rows="8" spellcheck="false" placeholder="2025-12-29,4980.21,80000&#10;2025-12-30,5010.35,80500"></textarea>
       <div class="hint">2025-12-02부터 2026-12-23까지 260거래일이 기본으로 포함되어 있습니다. 이후에는 오늘 신호에서 종가를 기록하세요. 연초부터 하락장 상태를 이어가려면 과거 이력도 포함하세요. 입력한 날짜만 거래일로 간주합니다. 연초 첫 기록이 실제 첫 거래일인지 확인하세요. 쉼표 또는 공백으로 구분하고 숫자의 천 단위 쉼표는 빼세요. 전체 목록을 편집한 뒤 설정을 저장하세요.</div>
       <p class="sub">원금 500만 원 · 차입 한도 250만 원 · 매수 후 최대 750만 원 · 연 4%</p>
-      <div class="hint">첫 거래일 포함 직전 6개 종가 평균을 100P 단위로 반올림합니다. 연초 첫 종가의 10%만큼 상단 5일 또는 하단 3일 연속 충족 시 다음 거래일에 기준을 이동합니다. 간격은 현재 기준의 2%이며 위로 18%p씩, 아래로 10%p씩 조정합니다.<br>ER(20) ≤ −0.30이면 다음 종가에 전량 매도합니다. 중단 중에도 기준을 갱신하고 ER ≥ −0.20이 5일 연속이면 다음 종가에 재개합니다. 20일간 변동이 없으면 ER은 0으로 처리합니다.</div>
+      <div class="hint">첫 거래일 포함 직전 6개 종가 평균을 100P 단위로 반올림합니다. 연초 첫 종가의 10%를 10P 단위로 올림해 연중 이동 폭으로 고정합니다. 기준지수에 이동 폭을 더한 값 이상으로 5거래일 또는 뺀 값 이하로 3거래일 연속 마감하면 다음 거래일에 기준을 한 단계 이동합니다. 간격은 현재 기준의 2%이며 위로 18%p씩, 아래로 10%p씩 조정합니다.<br>ER(20) ≤ −0.30이면 다음 종가에 전량 매도합니다. 중단 중에도 기준을 갱신하고 ER ≥ −0.20이 5일 연속이면 다음 종가에 재개합니다. 20일간 변동이 없으면 ER은 0으로 처리합니다.</div>
     </div>
     <div class="actions" style="margin-top:14px">
       <button class="primary" id="saveSettings">설정 저장</button>
@@ -436,7 +436,8 @@ function strategy(rows){
    changed=toggle;
    if(toggle){paused=!paused;run=0;toggle=false}
    if(!i || date.slice(0,4)!==rows[i-1].date.slice(0,4)){
-     warmup=i; start=date; move=x/10; high=low=shift=0;
+     warmup=i; start=date; move=Math.ceil(x/100)*10; // 첫 종가의 10%를 10P 단위로 올림
+     high=low=shift=0;
      base=i<5?null:100*Math.round(rows.slice(i-5,i+1).reduce((a,c)=>a+c.index,0)/600+1e-10);
    }else if(shift){
      base=+(base+shift*move).toFixed(8); high=low=shift=0;
@@ -572,7 +573,7 @@ function record(date,index,price){
 }
 function renderLadder(index,curPct,st=strategy(data.closes)){
   const s=data.settings,b=st.base||5000;
-  $("baseInfo").textContent=(st.base?"기준 "+point(b)+"P · 간격 "+point(b*.02)+"P":"예시 · 기준 5,000P · 간격 100P")+(st.paused?" · 중단 중 실제 목표 0%":"");
+  $("baseInfo").textContent=(st.base?"기준 "+point(b)+"P · 간격 "+point(b*.02)+"P · 이동 폭 "+point(st.move)+"P":"예시 · 기준 5,000P · 간격 100P")+(st.paused?" · 중단 중 실제 목표 0%":"");
   const rows=Array.from({length:11},(_,i)=>{
     const n=5-i,x=b*(1+n*.02);
     return {label:n===0?point(b)+" 기준":(n>0?"≥ ":"≤ ")+point(x),pct:weight(x,b)};
