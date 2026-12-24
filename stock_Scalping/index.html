@@ -199,7 +199,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     </div>
     <div class="hint num" id="feePreview" aria-live="polite"></div>
     <div class="actions" style="margin-top:8px"><button class="primary" id="addTrade">장부에 추가</button></div>
-    <div class="hint">분배금은 입금일과 실수령 총액을 입력하세요. 수동 거래는 실제 체결 내역을 기록하는 용도입니다. 이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 이미 기록한 거래도 수수료율이 바뀌면 자동으로 다시 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
+    <div class="hint">분배금은 입금일과 실수령 총액을 입력하세요. 수동 거래는 실제 체결 내역을 기록하는 용도입니다. 이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 12월 11~23일 기본 거래 7건은 실제 수수료를 적용했습니다. 수수료율 변경은 자동 계산 거래에만 적용됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
     <div class="field" style="margin-top:16px;max-width:360px">
       <label for="appliedInput">마지막으로 맞춘 목표 비중(%)</label>
       <div class="actions" style="margin-top:0">
@@ -264,6 +264,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <button class="primary" id="exportBtn">백업 파일 내려받기</button>
       <label for="importFile" style="margin:0"><span style="display:inline-block;padding:9px 14px;border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--ink);font-size:1rem">백업 파일 불러오기</span></label>
       <input id="importFile" type="file" accept="application/json" hidden>
+      <button id="restoreDec">12월 11~23일 거래 7건 복원</button>
       <button class="danger" id="wipeBtn">모든 데이터 삭제</button>
     </div>
   </section>
@@ -329,15 +330,29 @@ function normalize(d) {
   out.closes=[...new Map(out.closes.map(c=>[c.date,c])).values()];
   return out;
 }
+const initialTrades = [
+  [11,"buy",39,78600,440],
+  [14,"buy",13,79365,150],
+  [15,"buy",13,77355,140],
+  [17,"sell",13,79950,150],
+  [21,"sell",21,82195,250],
+  [22,"buy",21,79965,240],
+  [23,"sell",14,80500,160]
+].map(([day,side,qty,price,fee])=>({date:"2026-12-"+day,side,qty,price,fee}));
 function load() {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   if (d && d.version && d.version < VERSION) migrated = true;
-  return normalize(d);
+  const result=normalize(d);
+  if(!d.decLedgerInitialized && !result.trades.length){
+    result.trades=clone(initialTrades);
+    result.appliedPct=null;
+  }
+  return result;
 }
 let data = load();
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  try { localStorage.setItem(KEY, JSON.stringify({...data,decLedgerInitialized:true})); }
   catch (e) { toast("저장하지 못했습니다. ‘백업’ 탭에서 파일로 내려받아 보관하세요."); }
 }
 
@@ -837,6 +852,11 @@ function init() {
   });
   $("exportBtn").addEventListener("click", exportData);
   $("importFile").addEventListener("change", e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ""; });
+  $("restoreDec").onclick=()=>{
+    if(!confirm("현재 거래 장부를 2026년 12월 11~23일 거래 7건으로 교체할까요? 기존 거래와 적용 비중은 지워지고 종가와 설정은 유지됩니다."))return;
+    data.trades=clone(initialTrades);data.appliedPct=null;$("hold").value="";
+    save();renderAll();toast("거래 7건을 복원했습니다.");
+  };
   $("wipeBtn").addEventListener("click", () => {
     if (confirm("장부, 종가 기록, 설정을 모두 삭제할까요? 되돌릴 수 없습니다.")) {
       data = normalize({}); fillDay(); $("pPrice").value=""; save(); lastSignal = null; pendingPct = null; $("result").innerHTML = ""; renderSettings(); renderAll(); toast("모두 삭제했습니다.");
