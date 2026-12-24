@@ -240,7 +240,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <textarea id="history" rows="8" spellcheck="false" placeholder="2025-12-29,4980.21,80000&#10;2025-12-30,5010.35,80500"></textarea>
       <div class="hint">2025-12-02부터 2026-12-23까지 260거래일이 기본으로 포함되어 있습니다. 이후에는 오늘 신호에서 종가를 기록하세요. 연초부터 하락장 상태를 이어가려면 과거 이력도 포함하세요. 입력한 날짜만 거래일로 간주합니다. 연초 첫 기록이 실제 첫 거래일인지 확인하세요. 쉼표 또는 공백으로 구분하고 숫자의 천 단위 쉼표는 빼세요. 전체 목록을 편집한 뒤 설정을 저장하세요.</div>
       <p class="sub">원금 500만 원 · 차입 한도 250만 원 · 매수 후 최대 750만 원 · 연 4%</p>
-      <div class="hint">첫 거래일 포함 직전 6개 종가 평균을 100P 단위로 반올림합니다. 연초 첫 종가의 10%를 10P 단위로 올림해 연중 이동 폭으로 고정합니다. 기준지수에 이동 폭을 더한 값 이상으로 5거래일 또는 뺀 값 이하로 3거래일 연속 마감하면 다음 거래일에 기준을 한 단계 이동합니다. 매매 간격은 현재 기준지수의 2%를 10P 단위로 올림합니다. 한 단계 위로 18%p씩, 아래로 10%p씩 조정합니다.<br>ER(20) ≤ −0.30이면 다음 종가에 전량 매도합니다. 중단 중에도 기준을 갱신하고 ER ≥ −0.20이 5일 연속이면 다음 종가에 재개합니다. 20일간 변동이 없으면 ER은 0으로 처리합니다.</div>
+      <div class="hint">2026년 12월 11일에 기준지수를 5,000P로 한 번 조정하고 이후에는 자동으로 변경합니다. 매년 첫 거래일 포함 직전 6개 종가 평균을 100P 단위로 반올림합니다. 연초 첫 종가의 10%를 10P 단위로 올림해 연중 이동 폭으로 고정합니다. 기준지수에 이동 폭을 더한 값 이상으로 5거래일 또는 뺀 값 이하로 3거래일 연속 마감하면 다음 거래일에 기준을 한 단계 이동합니다. 매매 간격은 현재 기준지수의 2%를 10P 단위로 올림합니다. 한 단계 위로 18%p씩, 아래로 10%p씩 조정합니다.<br>ER(20) ≤ −0.30이면 다음 종가에 전량 매도합니다. 중단 중에도 기준을 갱신하고 ER ≥ −0.20이 5일 연속이면 다음 종가에 재개합니다. 20일간 변동이 없으면 ER은 0으로 처리합니다.</div>
     </div>
     <div class="actions" style="margin-top:14px">
       <button class="primary" id="saveSettings">설정 저장</button>
@@ -430,7 +430,11 @@ function weight(x,b){
   const n=Math.min(5,Math.floor(Math.abs(x-b)/tradeStep(b)));
   return 100+(x>=b?-18:10)*n;
 }
-function strategy(rows){
+const resetDay="2026-12-11";
+function resetDue(date,previous){
+ return date>=resetDay && date<"2027-01-01" && (!previous || previous<resetDay);
+}
+function strategy(rows,asOf){
  let warmup=0,base=null,move=0,high=0,low=0,shift=0,paused=false,toggle=false,run=0,er=null,start="",changed=false;
  for(let i=0;i<rows.length;i++){
    const {date,index:x}=rows[i];
@@ -442,6 +446,9 @@ function strategy(rows){
      base=i<5?null:100*Math.round(rows.slice(i-5,i+1).reduce((a,c)=>a+c.index,0)/600+1e-10);
    }else if(shift){
      base=+(base+shift*move).toFixed(8); high=low=shift=0;
+   }
+   if(resetDue(date,rows[i-1]?.date)){
+     base=5000;high=low=shift=0;
    }
    if(base){
      high=x>=base+move-1e-8?high+1:0;
@@ -455,6 +462,9 @@ function strategy(rows){
      run=paused && er>=-.2-1e-12?run+1:0;
      toggle=paused?run>=5:er<=-.3+1e-12;
    }
+ }
+ if(base && resetDue(asOf,rows.at(-1)?.date)){
+   base=5000;high=low=shift=0;
  }
  return {warmup,base,move,high,low,shift,paused,toggle,run,er,start,changed};
 }
@@ -833,7 +843,7 @@ function renderAll() {
   const d=$("day").value, rows=data.closes.filter(c=>c.date<=d),lc=rows.at(-1);
   $("status").textContent=lc?"마지막 기록 "+lc.date+" · 코스피 "+point(lc.index)+"P · "+rows.length+"거래일 · 매매가 없어도 매일 종가를 기록하세요.":"처음 사용 시 설정 탭에서 과거 종가를 입력하세요.";
   $("history").value=data.closes.map(c=>[c.date,c.index,c.price||""].join(",")).join("\n");
-  const st=strategy(rows);
+  const st=strategy(rows,d);
   renderLadder(lc?.index,NaN,st);
   if(st.er!==null)$("status").textContent+=" ER(20) "+st.er.toFixed(4)+" · "+(st.paused?"중단":"정상")+(st.toggle?(st.paused?" · 다음 거래일 재개":" · 다음 거래일 전량 매도"):"");
 }
