@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주식 단타 매매 도우미</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #EDF0F3;
+  --surface: #FFFFFF;
+  --ink: #18232E;
+  --muted: #5B6B7A;
+  --line: #D3DAE1;
+  --buy: #0B7A75;
+  --sell: #B4432E;
+  --wait: #7A5C0E;
+  --accent: #24506B;
+  --accent-ink: #FFFFFF;
+  --bar: #C9D5DF;
+  --focus: #1F6FEB;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12181E;
+    --surface: #1A222B;
+    --ink: #E6ECF1;
+    --muted: #9AA9B6;
+    --line: #2B3742;
+    --buy: #3CC2B8;
+    --sell: #F0805F;
+    --wait: #D9B04A;
+    --accent: #7FB2D3;
+    --accent-ink: #0F1A22;
+    --bar: #2F4152;
+    --focus: #6CA8FF;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  line-height: 1.55;
+  font-size: 16px;
+}
+.num { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 20px 16px 56px; }
+header h1 { font-size: 1.35rem; margin: 4px 0 2px; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); font-size: .9rem; }
+.banner {
+  margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--wait);
+  color: var(--wait); border-radius: 6px; font-size: .92rem;
+}
+.grid { display: grid; gap: 16px; margin-top: 16px; grid-template-columns: 1fr; }
+@media (min-width: 860px) { .grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+.panel h2 { font-size: 1rem; margin: 0 0 12px; }
+label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+input, select, button, textarea { font: inherit; color: inherit; }
+input, select, textarea {
+  width: 100%; padding: 9px 10px; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+textarea { min-height: 220px; resize: vertical; font-variant-numeric: tabular-nums; }
+input:focus-visible, select:focus-visible, button:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+.row { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.row3 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.field { margin-bottom: 12px; }
+.hint { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+button {
+  cursor: pointer; padding: 9px 14px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--surface);
+}
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--sell); }
+button.small { padding: 4px 8px; font-size: .8rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+#result { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+#result:empty { display: none; }
+.verdict { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.verdict.buy { color: var(--buy); }
+.verdict.sell { color: var(--sell); }
+.verdict.wait { color: var(--wait); }
+.sub { color: var(--muted); font-size: .92rem; margin-top: 4px; }
+.notes { margin: 10px 0 0; padding-left: 18px; font-size: .92rem; }
+.notes li { margin-bottom: 3px; }
+
+.ladder { list-style: none; margin: 0; padding: 0; }
+.ladder li {
+  display: grid; grid-template-columns: 5.6rem 1fr 4.8rem; gap: 10px; align-items: center;
+  padding: 5px 8px; border-radius: 5px; font-size: .88rem;
+}
+.ladder li.here { background: var(--bg); outline: 1.5px solid var(--accent); }
+.ladder .p { text-align: right; color: var(--muted); }
+.ladder li.here .p { color: var(--ink); font-weight: 700; }
+.ladder .track { position: relative; height: 16px; }
+.ladder .bar { position: absolute; left: 0; top: 3px; height: 10px; background: var(--bar); border-radius: 2px; }
+.ladder li.here .bar { background: var(--accent); }
+.ladder .tick { position: absolute; top: 0; width: 2px; height: 16px; background: var(--sell); }
+.ladder .q { text-align: right; font-weight: 600; line-height: 1.2; }
+.ladder .q small { display: block; font-weight: 400; color: var(--muted); font-size: .72rem; }
+.legend { font-size: .8rem; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 2px; height: 11px; background: var(--sell); vertical-align: -1px; margin-right: 4px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 24px 0 12px; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tabpanel[hidden] { display: none; }
+
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; font-size: .82rem; }
+.scroll { overflow-x: auto; }
+.pos { color: var(--buy); }
+.neg { color: var(--sell); }
+.stats { display: grid; gap: 10px; grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 560px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+.stat { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+.stat span { display: block; font-size: .8rem; color: var(--muted); }
+.stat b { font-size: 1.15rem; }
+.empty { color: var(--muted); font-size: .92rem; padding: 8px 0; }
+.checks { list-style: none; padding: 0; margin: 12px 0 0; }
+.checks li { margin-bottom: 6px; }
+.checks label { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .92rem; margin: 0; }
+.checks input { width: auto; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+  padding: 9px 16px; border-radius: 6px; font-size: .9rem; max-width: 92vw; display: none; z-index: 5; }
+.settings-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 560px) { .settings-grid { grid-template-columns: 1fr 1fr; } }
+footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>평균회귀 매매 도우미 · 전략 A</h1>
+    <p>코스피 종가 지수와 TIGER 200 가격을 넣으면, 목표 비중이 바뀔 때 사고팔 주수를 알려줍니다.</p>
+  </header>
+  <div id="monthEnd" class="banner" hidden>월말입니다. ‘점검’ 탭에서 MDD, 손익, 차입금을 재검토하세요.</div>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="h-signal">
+      <h2 id="h-signal">오늘 신호</h2>
+      <div class="row">
+        <div class="field">
+          <label for="idx">오늘 코스피 종가 지수</label>
+          <input id="idx" class="num" type="number" inputmode="decimal" step="any" placeholder="예: 4980">
+        </div>
+        <div class="field">
+          <label for="price">TIGER 200 종가(원)</label>
+          <input id="price" class="num" type="number" inputmode="decimal" step="any" placeholder="예: 80000">
+        </div>
+      </div>
+      <div class="field">
+        <label for="hold">현재 보유 수량(주)</label>
+        <input id="hold" class="num" type="number" inputmode="numeric" step="1" min="0" placeholder="비우면 장부 값" style="max-width:240px">
+        <div class="hint" id="ledgerHint"></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="calc">매매 수량 계산</button>
+        <button id="saveClose">오늘 종가 기록</button>
+      </div>
+      <div id="result" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="h-ladder">
+      <h2 id="h-ladder">지수별 목표 투자 비중</h2>
+      <ol class="ladder" id="ladder"></ol>
+      <div class="legend"><i></i>현재 보유 비중 (계산 후 표시)</div>
+    </section>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="장부와 점검">
+    <button role="tab" aria-selected="true" data-tab="ledger">장부</button>
+    <button role="tab" aria-selected="false" data-tab="profit">손익</button>
+    <button role="tab" aria-selected="false" data-tab="review">점검</button>
+    <button role="tab" aria-selected="false" data-tab="settings">설정</button>
+    <button role="tab" aria-selected="false" data-tab="backup">백업</button>
+  </div>
+
+  <section class="panel tabpanel" id="tab-ledger">
+    <h2>거래 기록</h2>
+    <div class="row3">
+      <div class="field"><label for="tDate">거래일</label><input id="tDate" type="date"></div>
+      <div class="field"><label for="tSide">구분</label>
+        <select id="tSide"><option value="buy">매수</option><option value="sell">매도</option></select></div>
+      <div class="field"><label for="tQty">수량(주)</label><input id="tQty" class="num" type="number" inputmode="numeric" min="1" step="1"></div>
+      <div class="field"><label for="tPrice">체결 단가(TIGER 200, 원)</label><input id="tPrice" class="num" type="number" inputmode="decimal" step="any"></div>
+      <div class="field"><label for="tFee">수수료(원, 비우면 자동)</label><input id="tFee" class="num" type="number" inputmode="decimal" step="any" min="0"></div>
+    </div>
+    <div class="hint num" id="feePreview" aria-live="polite"></div>
+    <div class="actions" style="margin-top:8px"><button class="primary" id="addTrade">장부에 추가</button></div>
+    <div class="hint">이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 이미 기록한 거래도 수수료율이 바뀌면 자동으로 다시 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
+    <div class="field" style="margin-top:16px;max-width:360px">
+      <label for="appliedInput">마지막으로 맞춘 목표 비중(%)</label>
+      <div class="actions" style="margin-top:0">
+        <input id="appliedInput" class="num" type="number" step="any" placeholder="없음" style="flex:1;min-width:0">
+        <button id="saveApplied">저장</button>
+      </div>
+      <div class="hint">‘장부에 기록’ 버튼으로 기록하면 자동 저장됩니다. 비우고 저장하면 ‘없음’이 되어 다음 계산에서 보유 수량을 목표에 맞춥니다.</div>
+    </div>
+    <div class="scroll" style="margin-top:14px" id="tradeTable"></div>
+  </section>
+
+  <section class="panel tabpanel" id="tab-profit" hidden>
+    <h2>손익 현황</h2>
+    <div class="field" style="max-width:260px">
+      <label for="pPrice">TIGER 200 현재가(평가 기준)</label>
+      <input id="pPrice" class="num" type="number" inputmode="decimal" step="any">
+    </div>
+    <div class="stats" id="profitStats"></div>
+    <div class="hint" style="margin-top:10px">수수료는 설정의 수수료율(또는 거래별 직접 입력값)로 매수·매도 각각 계산합니다. 실현손익은 평균단가 방식이며, 매도한 수량만큼의 매수 수수료와 매도 수수료를 모두 반영합니다(이익·손실 동일). MTS는 매도 수수료만 차감하는 경우가 있어 매수 수수료만큼 숫자가 다를 수 있습니다. 이자는 반영하지 않습니다.</div>
+  </section>
+
+  <section class="panel tabpanel" id="tab-review" hidden>
+    <h2>월말 점검</h2>
+    <div class="stats" id="reviewStats"></div>
+    <ul class="checks">
+      <li><label><input type="checkbox"> 차입금이 한도(최대 250만 원) 이내인가</label></li>
+      <li><label><input type="checkbox"> 목표 비중이 바뀐 날에만 매매했는가</label></li>
+      <li><label><input type="checkbox"> 코스피 4,500~5,500 가정이 아직 유효한가</label></li>
+      <li><label><input type="checkbox"> 이번 달 이자·수수료를 따로 확인했는가</label></li>
+    </ul>
+  </section>
+
+  <section class="panel tabpanel" id="tab-settings" hidden>
+    <h2>설정</h2>
+    <div class="settings-grid" id="settingsForm"></div>
+    <div class="field" style="margin-top:12px">
+      <label for="s_bands">비중표 (한 줄에 ‘지수 이상  비중%’)</label>
+      <textarea id="s_bands" spellcheck="false"></textarea>
+      <div class="hint">위에서부터 지수가 큰 순서입니다. 지수가 가장 낮은 줄 아래(예: 4,599 이하)는 ‘최하단 구간 비중’이 적용됩니다.</div>
+    </div>
+    <div class="actions" style="margin-top:14px">
+      <button class="primary" id="saveSettings">설정 저장</button>
+      <button id="resetSettings">기본값으로</button>
+    </div>
+
+    <h2 style="margin-top:28px">수수료율 역산</h2>
+    <p class="sub" style="margin-top:0">MTS에서 확인한 실제 실현손익을 넣으면, 장부와의 차이로 수수료율을 계산합니다. (장부에 매수·매도 기록이 있어야 합니다)</p>
+    <div class="row">
+      <div class="field"><label for="calSell">기준 매도 거래</label><select id="calSell"></select></div>
+      <div class="field"><label for="calMts">MTS 실현손익(원, 수수료 반영 후)</label><input id="calMts" class="num" type="number" step="any" placeholder="예: 18648"></div>
+    </div>
+    <div class="actions"><button id="calRun">수수료율 계산</button></div>
+    <div id="calOut" aria-live="polite" style="margin-top:12px"></div>
+  </section>
+
+  <section class="panel tabpanel" id="tab-backup" hidden>
+    <h2>백업과 복원</h2>
+    <p class="sub" style="margin-top:0">데이터는 이 브라우저에만 저장됩니다. 브라우저 데이터를 지우거나 기기를 바꾸면 사라지니, 파일로 내려받아 보관하세요.</p>
+    <div class="actions">
+      <button class="primary" id="exportBtn">백업 파일 내려받기</button>
+      <label for="importFile" style="margin:0"><span style="display:inline-block;padding:9px 14px;border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--ink);font-size:1rem">백업 파일 불러오기</span></label>
+      <input id="importFile" type="file" accept="application/json" hidden>
+      <button class="danger" id="wipeBtn">모든 데이터 삭제</button>
+    </div>
+  </section>
+
+  <footer>참고용 계산 도구입니다. 수수료·세금·이자는 반영하지 않았고, 차입(대출) 투자는 손실이 원금보다 커질 수 있습니다. 투자 판단과 책임은 본인에게 있습니다.</footer>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ---------- 설정 ---------- */
+const DEFAULTS = {
+  base_budget: 5000000,   // 기준 투자금 (비중 100%)
+  max_borrow: 2500000,    // 최대 추가 차입 한도
+  round_up: 1,            // 목표 수량 올림(1) / 버림(0)
+  low_pct: 150,           // 비중표 최하단 지수 미만 구간의 비중
+  mdd_alert: 10,
+  fee_rate: 0.0146,       // 매매 수수료율(%) - 매수·매도 각각 적용 (실제 체결 수수료 3건으로 역산)
+  fee_unit: 10,           // 수수료 절사 단위(원). MTS는 10원 미만 절사
+  bands: [[5500, 10], [5400, 20], [5300, 40], [5200, 60], [5100, 80],
+          [5000, 100], [4900, 110], [4800, 120], [4700, 130], [4600, 140]]
+};
+const NUM_KEYS = ["base_budget", "max_borrow", "round_up", "low_pct", "mdd_alert", "fee_rate", "fee_unit"];
+const LABELS = {
+  base_budget: "기준 투자금(원, 비중 100%)", max_borrow: "최대 차입 한도(원)",
+  round_up: "목표 수량 처리 (1=올림, 0=버림)", low_pct: "최하단 구간 비중(%)", mdd_alert: "MDD 경고 기준(%)",
+  fee_rate: "매매 수수료율(%, 매수·매도 각각)", fee_unit: "수수료 절사 단위(원, 1=절사 안 함)"
+};
+const KEY = "mean-reversion-ledger-v1";
+const VERSION = 4;
+let migrated = false;
+
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const fmt = (x, d = 0) => Number(x).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = (x, d = 0) => (x > 0 ? "+" : "") + fmt(x, d);
+const won = x => fmt(Math.round(x)) + "원";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cls = x => x > 0 ? "pos" : x < 0 ? "neg" : "";
+const up = r => Math.ceil(Math.round(r * 1e6) / 1e6);
+const down = r => Math.floor(Math.round(r * 1e6) / 1e6);
+function todayStr() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.display = "none"; }, 3600);
+}
+
+/* ---------- 저장 ---------- */
+const validBands = b => Array.isArray(b) && b.length > 0 &&
+  b.every(x => Array.isArray(x) && x.length === 2 && isFinite(x[0]) && isFinite(x[1]));
+function normalize(d) {
+  d = d || {};
+  const st = d.settings || {};
+  const s = clone(DEFAULTS);
+  if ((d.version || 1) >= VERSION) {
+    for (const k of NUM_KEYS) if (typeof st[k] === "number" && isFinite(st[k])) s[k] = st[k];
+    if (validBands(st.bands)) s.bands = clone(st.bands);
+  } else if (typeof st.base_budget === "number" && st.base_budget > 0) s.base_budget = st.base_budget;
+  s.bands.sort((a, b) => b[0] - a[0]);
+  const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+  if (!d.feeInit && !(typeof st.fee_rate === "number" && st.fee_rate > 0)) s.fee_rate = DEFAULTS.fee_rate;   // 수수료 기능 도입 시 한 번만 기본값 적용
+  const out = { version: VERSION, settings: s, feeInit: true };
+  out.appliedPct = typeof d.appliedPct === "number" && isFinite(d.appliedPct) ? d.appliedPct : null;
+  out.trades = (Array.isArray(d.trades) ? d.trades : []).filter(t =>
+    t && (t.side === "buy" || t.side === "sell") && t.qty > 0 && isFinite(t.price) && typeof t.date === "string").sort(byDate);
+  out.closes = (Array.isArray(d.closes) ? d.closes : []).filter(c => c && isFinite(c.index) && typeof c.date === "string").sort(byDate);
+  return out;
+}
+function load() {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
+  if (d && d.version && d.version < VERSION) migrated = true;
+  return normalize(d);
+}
+let data = load();
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { toast("저장하지 못했습니다. ‘백업’ 탭에서 파일로 내려받아 보관하세요."); }
+}
+
+/* ---------- 장부 계산: 이동평균법 + 현금/차입금 ---------- */
+function feeOf(t, noFee) {
+  if (noFee) return 0;
+  if (typeof t.fee === "number" && isFinite(t.fee) && t.fee >= 0) return t.fee;   // 직접 입력한 수수료 우선
+  const raw = t.qty * t.price * data.settings.fee_rate / 100;
+  const unit = Math.max(1, data.settings.fee_unit || 1);
+  return Math.floor(Math.round(raw / unit * 1e6) / 1e6) * unit;   // 단위 미만 절사
+}
+function replay(trades, upto, noFee) {
+  // 이동평균(평균단가) 방식. 매수 수수료는 평균단가에 포함되고,
+  // 매도하면 매도 수량만큼의 매수 수수료와 매도 수수료가 실현손익에서 모두 차감된다.
+  let qty = 0, avg = 0, realized = 0, cash = data.settings.base_budget, debt = 0, fees = 0;
+  for (const t of trades) {
+    if (upto && t.date > upto) break;
+    const amt = t.qty * t.price, fee = feeOf(t, noFee);
+    fees += fee;
+    if (t.side === "buy") {
+      const cost = amt + fee;                        // 현금 지출은 수수료 포함
+      avg = (avg * qty + cost) / (qty + t.qty);      // 평균단가에 매수 수수료 포함
+      qty += t.qty;
+      const useCash = Math.min(cash, cost);          // 현금이 부족하면 필요한 만큼만 차입
+      cash -= useCash; debt += cost - useCash;
+    } else {
+      const net = amt - fee;                         // 매도 수수료는 매도 대금에서 차감
+      realized += net - avg * t.qty;                 // 매도 수량 × 평균단가(매수 수수료 포함)를 원가로 차감
+      qty -= t.qty;
+      if (qty === 0) avg = 0;
+      const repay = Math.min(debt, net);             // 매도 대금은 차입금부터 상환
+      debt -= repay; cash += net - repay;
+    }
+  }
+  return { qty, avg, costBasis: qty * avg, realized, cash, debt, fees };
+}
+function validTrades(trades) {
+  let q = 0;
+  for (const t of trades) { q += t.side === "buy" ? t.qty : -t.qty; if (q < 0) return false; }
+  return true;
+}
+
+/* ---------- 전략 A: 지수 구간별 목표 비중 ---------- */
+function bandIndex(index, s) {
+  const i = s.bands.findIndex(b => index >= b[0]);
+  return i === -1 ? s.bands.length : i;
+}
+function targetPct(index, s) {
+  const i = bandIndex(index, s);
+  return i === s.bands.length ? s.low_pct : s.bands[i][1];
+}
+function makeSignal(index, holdings, price) {
+  const s = data.settings, budget = s.base_budget;
+  const pct = targetPct(index, s);
+  const amt = budget * pct / 100;
+  const raw = amt / price;
+  const targetQty = s.round_up ? up(raw) : down(raw);
+  const r = replay(data.trades);
+  const applied = data.appliedPct;
+  const notes = [];
+  let action = "wait", qty = 0, borrow = 0, repay = 0, fee = 0;
+
+  if (applied !== null && applied === pct) {
+    notes.push("목표 비중이 " + pct + "% 그대로라 매매하지 않습니다. (비중 구간이 바뀔 때만 조정)");
+  } else {
+    if (applied === null) notes.push("적용 중인 비중 기록이 없어 보유 수량을 목표에 맞춥니다.");
+    else notes.push("목표 비중 변경: " + applied + "% → " + pct + "%");
+    notes.push("목표 금액 " + won(amt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → " + (s.round_up ? "올림" : "버림") + " 목표 " + fmt(targetQty) + "주");
+    const diff = targetQty - holdings;
+    if (diff > 0) {
+      qty = diff;
+      const room = r.cash + Math.max(0, s.max_borrow - r.debt);
+      const costOf = q => q * price + feeOf({ qty: q, price });   // 매수대금 + 수수료
+      if (costOf(qty) > room) {
+        let q2 = qty;
+        while (q2 > 0 && costOf(q2) > room) q2--;
+        notes.push("차입 한도 제한(수수료 포함): " + fmt(qty) + "주 → " + fmt(q2) + "주");
+        qty = q2;
+      }
+      if (qty > 0) {
+        fee = feeOf({ qty, price });
+        const cost = qty * price + fee;
+        borrow = Math.max(0, cost - r.cash);
+        action = "buy";
+        const useCash = Math.min(r.cash, cost);
+        notes.push("매수 대금 " + won(qty * price) + " + 수수료 " + won(fee) + " = 총 " + won(cost) + " (현금 " + won(useCash) + " + 차입 " + won(borrow) + ")");
+        notes.push("차입금 잔액 " + won(r.debt) + " → " + won(r.debt + borrow) + " (한도 " + won(s.max_borrow) + ")");
+      }
+    } else if (diff < 0) {
+      qty = Math.min(holdings, -diff);
+      action = "sell";
+      fee = feeOf({ qty, price });
+      const net = qty * price - fee;
+      repay = Math.min(r.debt, net);
+      notes.push("매도 대금 " + won(qty * price) + " − 수수료 " + won(fee) + " = 실수령 " + won(net) + " (차입금 상환 " + won(repay) + ", 현금 입금 " + won(net - repay) + ")");
+      notes.push("차입금 잔액 " + won(r.debt) + " → " + won(r.debt - repay));
+    } else notes.push("이미 목표 수량만큼 보유 중입니다.");
+  }
+  if (qty <= 0) { action = "wait"; qty = 0; }
+  return { action, qty, pct, amt, raw, targetQty, holdings, curVal: holdings * price, curPct: holdings * price / budget * 100,
+           tradeAmt: qty * price, fee, notes, applied };
+}
+
+/* ---------- MDD (순자산 기준) ---------- */
+function calcMDD() {
+  const pts = data.closes.filter(c => c.price > 0);
+  if (!pts.length) return null;
+  const base = data.settings.base_budget;
+  let peak = base, mdd = 0, trough = null;
+  for (const c of pts) {
+    const r = replay(data.trades, c.date);
+    const eq = r.cash + r.qty * c.price - r.debt;
+    if (eq > peak) peak = eq;
+    const dd = peak ? (peak - eq) / peak * 100 : 0;
+    if (dd > mdd) { mdd = dd; trough = c.date; }
+  }
+  return { mdd, trough };
+}
+
+/* ---------- 화면: 신호 ---------- */
+let lastSignal = null, pendingPct = null;
+function ledgerQty() { return replay(data.trades).qty; }
+function refreshHint() {
+  $("ledgerHint").textContent = "장부상 보유: " + fmt(ledgerQty()) + "주 · 적용 중인 목표 비중: " +
+    (data.appliedPct === null ? "없음" : data.appliedPct + "%");
+  $("appliedInput").value = data.appliedPct === null ? "" : data.appliedPct;
+}
+function readNum(id, msg) {
+  const v = parseFloat($(id).value);
+  if (!isFinite(v) || v <= 0) { toast(msg); $(id).focus(); return null; }
+  return v;
+}
+function calc() {
+  const index = readNum("idx", "오늘 코스피 종가 지수를 입력하세요."); if (index === null) return;
+  const price = readNum("price", "TIGER 200 종가를 입력하세요."); if (price === null) return;
+  const raw = $("hold").value.trim();
+  const lq = ledgerQty();
+  const holdings = raw === "" ? lq : Math.max(0, Math.floor(Number(raw)));
+  const sig = makeSignal(index, holdings, price);
+  lastSignal = { index, price, holdings, sig };
+  const label = { buy: "매수", sell: "매도", wait: "관망" }[sig.action];
+  let html = '<div class="verdict ' + sig.action + ' num">' + (sig.action === "wait" ? "오늘은 매매 없음" : label + " " + fmt(sig.qty) + "주") + "</div>";
+  html += '<div class="sub num">코스피 ' + fmt(index) + " · TIGER 200 " + fmt(price) + "원";
+  if (sig.action !== "wait") html += " · " + label + " 금액 약 " + won(sig.tradeAmt) + " (수수료 " + won(sig.fee) + " 별도)";
+  html += "</div>";
+  html += '<div class="sub num">목표 비중 ' + sig.pct + "% (" + won(sig.amt) + ") · 현재 보유 " + fmt(holdings) + "주 = " + sig.curPct.toFixed(1) + "% (" + won(sig.curVal) + ")</div>";
+  if (raw !== "" && holdings !== lq) html += '<div class="sub">장부(' + fmt(lq) + "주)와 달라 입력하신 수량 기준으로 계산했습니다. 현금·차입금은 장부 기준입니다.</div>";
+  html += '<ul class="notes">' + sig.notes.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>";
+  if (sig.action !== "wait") html += '<div class="actions" style="margin-top:12px"><button id="toLedger">체결했다면 장부에 기록</button></div>';
+  else if (sig.applied === null) html += '<div class="actions" style="margin-top:12px"><button id="setApplied">이 비중(' + sig.pct + '%)을 현재 적용 비중으로 저장</button></div>';
+  $("result").innerHTML = html;
+  const b = $("toLedger");
+  if (b) b.addEventListener("click", () => {
+    showTab("ledger"); pendingPct = sig.pct;
+    $("tSide").value = sig.action; $("tQty").value = sig.qty; $("tPrice").value = price; $("tDate").value = todayStr();
+    updateFeePreview(); $("tQty").focus();
+  });
+  const sb = $("setApplied");
+  if (sb) sb.addEventListener("click", () => { data.appliedPct = sig.pct; save(); refreshHint(); toast("적용 중인 목표 비중을 " + sig.pct + "%로 저장했습니다."); calc(); });
+  renderLadder(index, sig.curPct);
+}
+function saveClose() {
+  const index = readNum("idx", "오늘 코스피 종가 지수를 입력하세요."); if (index === null) return;
+  const price = parseFloat($("price").value);
+  const hasP = isFinite(price) && price > 0;
+  const d = todayStr();
+  data.closes = data.closes.filter(c => c.date !== d);
+  data.closes.push(hasP ? { date: d, index, price } : { date: d, index });
+  data.closes.sort((a, b) => a.date < b.date ? -1 : 1);
+  save(); toast("오늘(" + d + ") 종가를 기록했습니다." + (hasP ? "" : " TIGER 200 가격이 없으면 MDD 계산에서 제외됩니다."));
+  renderAll();
+}
+
+/* ---------- 화면: 사다리 ---------- */
+function renderLadder(index, curPct) {
+  const s = data.settings, B = s.bands;
+  const rows = B.map((b, i) => ({
+    label: i === 0 ? fmt(b[0]) + " 이상" : fmt(b[0]) + " ~ " + fmt(B[i - 1][0] - 1), pct: b[1]
+  }));
+  rows.push({ label: fmt(B[B.length - 1][0] - 1) + " 이하", pct: s.low_pct });
+  const hereIdx = isFinite(index) ? bandIndex(index, s) : -1;
+  const maxT = Math.max(...rows.map(r => r.pct), 1);
+  $("ladder").innerHTML = rows.map((r, i) => {
+    const here = i === hereIdx;
+    const tick = here && isFinite(curPct) ? '<span class="tick" style="left:' + Math.min(100, Math.max(0, curPct / maxT * 100)) + '%"></span>' : "";
+    const man = fmt(Math.round(r.pct * s.base_budget / 100 / 10000)) + "만원";
+    return '<li class="' + (here ? "here" : "") + '"' + (here ? ' aria-current="true"' : "") + '>' +
+      '<span class="p num">' + esc(r.label) + "</span>" +
+      '<span class="track"><span class="bar" style="width:' + r.pct / maxT * 100 + '%"></span>' + tick + "</span>" +
+      '<span class="q num">' + fmt(r.pct) + "%<small>" + man + "</small></span></li>";
+  }).join("");
+}
+
+/* ---------- 화면: 장부 ---------- */
+function renderLedger() {
+  if (!data.trades.length) {
+    $("tradeTable").innerHTML = '<div class="empty">아직 기록이 없습니다. 위에서 첫 거래를 추가하세요.</div>'; return;
+  }
+  let prev = replay([]);
+  const rows = data.trades.map((t, i) => {
+    const cur = replay(data.trades.slice(0, i + 1));
+    const pnl = t.side === "sell" ? cur.realized - prev.realized : null;
+    const row = { t, i, pnl, qty: cur.qty, debt: cur.debt };
+    prev = cur; return row;
+  });
+  $("tradeTable").innerHTML = "<table><thead><tr><th>날짜</th><th>구분</th><th>수량</th><th>단가</th><th>금액</th><th>수수료</th><th>실현손익</th><th>잔고</th><th>차입금</th><th></th></tr></thead><tbody>" +
+    rows.slice().reverse().map(r =>
+      "<tr><td class='num'>" + esc(r.t.date) + "</td><td>" + (r.t.side === "buy" ? "매수" : "매도") + "</td>" +
+      "<td class='num'>" + fmt(r.t.qty) + "</td><td class='num'>" + fmt(r.t.price, r.t.price % 1 ? 2 : 0) + "</td>" +
+      "<td class='num'>" + fmt(r.t.qty * r.t.price) + "</td>" +
+      "<td class='num'>" + fmt(feeOf(r.t)) + "</td>" +
+      "<td class='num " + (r.pnl === null ? "" : cls(r.pnl)) + "'>" + (r.pnl === null ? "-" : signed(r.pnl)) + "</td>" +
+      "<td class='num'>" + fmt(r.qty) + "</td><td class='num'>" + fmt(r.debt) + "</td>" +
+      "<td><button class='small danger' data-del='" + r.i + "' aria-label='거래 삭제'>삭제</button></td></tr>").join("") +
+    "</tbody></table>";
+}
+function addTrade() {
+  const t = { date: $("tDate").value, side: $("tSide").value, qty: Math.floor(Number($("tQty").value)), price: Number($("tPrice").value) };
+  if (!t.date || !(t.qty > 0) || !(t.price > 0)) { toast("날짜, 수량, 단가를 모두 입력하세요."); return; }
+  const feeRaw = $("tFee").value.trim();
+  if (feeRaw !== "") {
+    const f = Number(feeRaw);
+    if (!isFinite(f) || f < 0) { toast("수수료는 0 이상의 숫자로 입력하세요."); return; }
+    t.fee = f;
+  }
+  const next = data.trades.concat([t]).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  if (!validTrades(next)) { toast("보유 수량보다 많이 매도할 수 없습니다. 초기 보유분을 매수로 먼저 기록하세요."); return; }
+  data.trades = next;
+  if (pendingPct !== null) { data.appliedPct = pendingPct; pendingPct = null; }
+  save();
+  $("tQty").value = ""; $("tPrice").value = ""; $("tFee").value = ""; updateFeePreview();
+  toast((t.side === "buy" ? "매수 " : "매도 ") + fmt(t.qty) + "주를 장부에 추가했습니다.");
+  renderAll();
+}
+function saveApplied() {
+  const raw = $("appliedInput").value.trim();
+  if (raw === "") data.appliedPct = null;
+  else {
+    const v = Number(raw);
+    if (!isFinite(v) || v < 0) { toast("0 이상의 숫자를 입력하세요."); return; }
+    data.appliedPct = v;
+  }
+  save(); toast("적용 중인 목표 비중을 저장했습니다."); renderAll();
+}
+
+function updateFeePreview() {
+  const qty = Math.floor(Number($("tQty").value)), price = Number($("tPrice").value);
+  const el = $("feePreview"), fi = $("tFee");
+  if (!(qty > 0) || !(price > 0)) { el.textContent = ""; fi.placeholder = "비우면 자동"; return; }
+  const auto = feeOf({ qty, price });
+  fi.placeholder = "자동 " + fmt(auto);
+  const s = data.settings;
+  const manual = fi.value.trim() !== "";
+  el.textContent = "예상 수수료 " + won(auto) + " (거래금액 " + won(qty * price) + " × " + s.fee_rate + "%" + (s.fee_unit > 1 ? ", " + s.fee_unit + "원 미만 절사" : "") + ")" +
+    (manual ? " → 직접 입력한 " + won(Number(fi.value)) + "을 사용합니다" : "");
+}
+
+/* ---------- 화면: 손익/점검 ---------- */
+function stat(label, value, c) { return '<div class="stat"><span>' + esc(label) + '</span><b class="num ' + (c || "") + '">' + value + "</b></div>"; }
+function renderProfit() {
+  const r = replay(data.trades);
+  const withPrice = data.closes.filter(c => c.price > 0);
+  const last = withPrice.length ? withPrice[withPrice.length - 1].price : null;
+  const inp = $("pPrice");
+  if (inp.value === "" && last !== null) inp.value = last;
+  const price = parseFloat(inp.value);
+  const ok = isFinite(price);
+  const sellFee = ok && r.qty ? feeOf({ qty: r.qty, price }) : 0;   // 지금 전량 매도한다면 내야 할 수수료
+  const unreal = ok && r.qty ? r.qty * price - r.costBasis - sellFee : 0;
+  const value = ok ? r.qty * price : 0;
+  $("profitStats").innerHTML =
+    stat("보유 수량", fmt(r.qty) + "주") +
+    stat("평균 단가(매수 수수료 포함)", fmt(r.avg, 1)) +
+    stat("실현 손익", signed(r.realized), cls(r.realized)) +
+    stat("평가 손익(예상 매도 수수료 차감)", ok ? signed(unreal) : "-", ok ? cls(unreal) : "") +
+    stat("총 손익", ok ? signed(r.realized + unreal) : "-", ok ? cls(r.realized + unreal) : "") +
+    stat("평가 금액", ok ? fmt(value) : "-") +
+    stat("현금", fmt(r.cash)) +
+    stat("누적 수수료", fmt(r.fees)) +
+    stat("차입금 잔액", fmt(r.debt), r.debt > 0 ? "neg" : "") +
+    stat("순자산(평가금액+현금−차입금−예상 매도 수수료)", ok ? fmt(value + r.cash - r.debt - sellFee) : "-");
+}
+function renderReview() {
+  const s = data.settings, r = replay(data.trades), m = calcMDD();
+  const month = todayStr().slice(0, 7);
+  const mReal = r.realized - replay(data.trades, month + "-00").realized;
+  const alert = m && m.mdd >= s.mdd_alert;
+  const overDebt = r.debt > s.max_borrow;
+  $("reviewStats").innerHTML =
+    stat("MDD (순자산 기준)", m ? m.mdd.toFixed(2) + "%" : "기록 없음", alert ? "neg" : "") +
+    stat("이번 달 실현손익", signed(mReal), cls(mReal)) +
+    stat("누적 실현손익", signed(r.realized), cls(r.realized)) +
+    stat("차입금 잔액 / 한도", fmt(r.debt) + " / " + fmt(s.max_borrow), overDebt ? "neg" : "") +
+    stat("현금", fmt(r.cash)) +
+    stat("종가 기록 수", fmt(data.closes.length) + "개") +
+    (overDebt ? '<div class="banner" style="grid-column:1/-1;margin:0">차입금이 한도를 넘었습니다. 장부 기록을 확인하세요.</div>' : "") +
+    (alert ? '<div class="banner" style="grid-column:1/-1;margin:0">MDD가 경고 기준 ' + s.mdd_alert + "% 이상입니다. 차입 규모와 비중표를 재검토하세요.</div>" : "");
+}
+
+/* ---------- 화면: 설정 ---------- */
+function renderSettings() {
+  const s = data.settings;
+  $("settingsForm").innerHTML = NUM_KEYS.map(k =>
+    '<div class="field"><label for="s_' + k + '">' + esc(LABELS[k]) + '</label><input id="s_' + k + '" class="num" type="number" step="any" value="' + s[k] + '"></div>').join("");
+  $("s_bands").value = s.bands.map(b => b[0] + "  " + b[1]).join("\n");
+}
+function saveSettings() {
+  const next = clone(data.settings);
+  for (const k of NUM_KEYS) {
+    const v = parseFloat($("s_" + k).value);
+    if (!isFinite(v)) { toast(LABELS[k] + " 값을 확인하세요."); return; }
+    next[k] = v;
+  }
+  if (!(next.base_budget > 0)) { toast("기준 투자금을 확인하세요."); return; }
+  if (!(next.fee_unit >= 1)) next.fee_unit = 1;
+  if (next.fee_rate < 0 || next.fee_rate > 1) { toast("수수료율은 0~1(%) 사이로 입력하세요."); return; }
+  if (next.max_borrow < 0) { toast("차입 한도는 0 이상이어야 합니다."); return; }
+  next.round_up = next.round_up ? 1 : 0;
+  const bands = [];
+  for (const line of $("s_bands").value.split("\n")) {
+    const t = line.trim(); if (!t) continue;
+    const p = t.replace(/,/g, "").split(/\s+/).map(Number);
+    if (p.length !== 2 || !p.every(isFinite) || p[1] < 0) { toast("비중표 형식을 확인하세요: ‘지수  비중’ 한 줄에 하나씩"); return; }
+    bands.push(p);
+  }
+  if (!bands.length) { toast("비중표가 비어 있습니다."); return; }
+  bands.sort((a, b) => b[0] - a[0]);
+  next.bands = bands;
+  data.settings = next; save(); toast("설정을 저장했습니다."); renderSettings(); renderAll();
+}
+
+/* ---------- 수수료율 역산 ---------- */
+let calRate = null;
+function renderCalibrate() {
+  const sel = $("calSell"); if (!sel) return;
+  const opts = [];
+  data.trades.forEach((t, i) => { if (t.side === "sell") opts.push('<option value="' + i + '">' + esc(t.date) + " 매도 " + fmt(t.qty) + "주 @" + fmt(t.price) + "</option>"); });
+  sel.innerHTML = opts.reverse().join("") || '<option value="">매도 기록 없음</option>';
+}
+function mtsGross(trades, idx) {
+  // MTS식 이동평균 단가(수수료 제외)로 계산한 idx번째 매도의 수수료 전 손익
+  let qty = 0, avg = 0, g = 0;
+  for (let i = 0; i <= idx; i++) {
+    const t = trades[i];
+    if (t.side === "buy") { avg = (avg * qty + t.qty * t.price) / (qty + t.qty); qty += t.qty; }
+    else { if (i === idx) g = (t.price - avg) * t.qty; qty -= t.qty; if (qty === 0) avg = 0; }
+  }
+  return g;
+}
+function calibrate() {
+  const idx = parseInt($("calSell").value, 10);
+  const mts = parseFloat($("calMts").value);
+  const out = $("calOut"); calRate = null;
+  if (!isFinite(idx) || !data.trades[idx]) { out.textContent = "장부에 매도 기록이 없습니다."; return; }
+  if (!isFinite(mts)) { toast("MTS 실현손익을 입력하세요."); $("calMts").focus(); return; }
+  const t = data.trades[idx];
+  const gross = mtsGross(data.trades, idx);   // MTS 기준(평균단가, 수수료 제외)으로 따로 계산
+  const sellAmt = t.qty * t.price;
+  const diff = gross - mts;                   // MTS 실현손익은 매도 수수료만 차감한다고 보고 차이를 매도 수수료로 해석
+  let html = '<ul class="notes" style="margin-top:0"><li class="num">MTS식 손익(수수료 전): ' + signed(gross) + "원</li>" +
+    '<li class="num">MTS 손익: ' + signed(mts) + "원 → 차이(매도 수수료) " + fmt(diff) + "원</li>" +
+    '<li class="num">수수료 기준 금액(매도금액): ' + fmt(sellAmt) + "원</li>";
+  if (!(diff > 0) || !(sellAmt > 0)) {
+    out.innerHTML = html + "</ul><div class='sub'>MTS 손익이 수수료 전 손익보다 크거나 같아 수수료를 역산할 수 없습니다. 선택한 거래가 맞는지 확인하세요.</div>"; return;
+  }
+  const unit = Math.max(1, data.settings.fee_unit || 1);
+  const feeAt = r => Math.floor(Math.round(sellAmt * r / 100 / unit * 1e6) / 1e6) * unit;
+  const est = diff / sellAmt * 100;
+  let lo = null, hi = null;
+  for (let k = Math.floor(est * 0.8 * 1e5); k <= Math.ceil(est * 1.3 * 1e5); k++) {
+    if (Math.abs(feeAt(k / 1e5) - diff) < 0.5) { if (lo === null) lo = k / 1e5; hi = k / 1e5; }
+  }
+  calRate = lo !== null ? Math.round((lo + hi) / 2 * 1e5) / 1e5 : Math.round(est * 1e5) / 1e5;
+  const keep = data.settings.fee_rate;
+  const inRange = lo !== null && keep >= lo && keep <= hi;
+  html += (lo !== null
+      ? '<li class="num">매도 수수료 ' + fmt(diff) + "원과 일치하는 수수료율 범위: " + lo + "% ~ " + hi + "% (" + unit + "원 단위 절사 반영)</li>"
+      : '<li class="num">단순 추정 수수료율: ' + calRate + "%</li>") + "</ul>";
+  if (inRange) html += '<div class="sub">현재 설정(' + keep + '%)이 이 범위 안에 있어 그대로 두면 됩니다.</div>';
+  else html += '<div class="actions"><button class="primary" id="calApply">' + calRate + '%로 적용</button></div>';
+  html += '<div class="hint">이 앱의 실현손익은 매수·매도 수수료를 모두 반영해서, 매도 수수료만 차감하는 MTS 숫자보다 매수 수수료만큼 적게 나올 수 있습니다. 여기서는 MTS 기준으로 비교해 수수료율만 확인합니다. 거래 하나만으로는 범위가 넓게 나오니, 거래별로 정확히 맞추려면 장부 입력 시 ‘수수료(원)’를 직접 넣으세요.</div>';
+  out.innerHTML = html;
+  const ab = $("calApply");
+  if (ab) ab.addEventListener("click", () => {
+    data.settings.fee_rate = calRate; save(); renderSettings(); renderAll();
+    toast("수수료율 " + calRate + "%를 적용했습니다. 기존 거래의 손익도 다시 계산됩니다.");
+  });
+}
+
+/* ---------- 백업 ---------- */
+function exportData() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "mean-reversion-backup-" + todayStr() + ".json";
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+}
+function importData(file) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const d = normalize(JSON.parse(rd.result));
+      if (!validTrades(d.trades)) throw new Error("bad");
+      data = d; save(); renderSettings(); renderAll(); toast("백업을 불러왔습니다.");
+    } catch (e) { toast("백업 파일을 읽지 못했습니다. 파일을 확인하세요."); }
+  };
+  rd.readAsText(file);
+}
+
+/* ---------- 탭/초기화 ---------- */
+function showTab(name) {
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  document.querySelectorAll(".tabpanel").forEach(p => { p.hidden = p.id !== "tab-" + name; });
+}
+function renderAll() {
+  refreshHint(); renderLedger(); renderProfit(); renderReview(); renderCalibrate();
+  const idx = parseFloat($("idx").value);
+  if (lastSignal) renderLadder(lastSignal.index, lastSignal.sig.curPct);
+  else renderLadder(isFinite(idx) ? idx : NaN, NaN);
+}
+function init() {
+  $("tDate").value = todayStr();
+  if (data.closes.length) {
+    const lc = data.closes[data.closes.length - 1];
+    $("idx").value = lc.index;
+    if (lc.price > 0) $("price").value = lc.price;
+  }
+  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  $("monthEnd").hidden = now.getDate() < end - 2;
+  renderSettings(); renderAll();
+  if (migrated) { save(); toast("전략 A 규칙으로 바뀌었습니다. 설정 탭에서 값을 확인하세요."); }
+
+  $("calc").addEventListener("click", calc);
+  $("saveClose").addEventListener("click", saveClose);
+  ["idx", "price", "hold"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") calc(); }));
+  $("addTrade").addEventListener("click", addTrade);
+  ["tQty", "tPrice", "tFee"].forEach(id => $(id).addEventListener("input", updateFeePreview));
+  $("saveApplied").addEventListener("click", saveApplied);
+  $("pPrice").addEventListener("input", renderProfit);
+  $("saveSettings").addEventListener("click", saveSettings);
+  $("calRun").addEventListener("click", calibrate);
+  $("resetSettings").addEventListener("click", () => {
+    data.settings = clone(DEFAULTS); save(); renderSettings(); renderAll(); toast("기본값으로 되돌렸습니다.");
+  });
+  $("exportBtn").addEventListener("click", exportData);
+  $("importFile").addEventListener("change", e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ""; });
+  $("wipeBtn").addEventListener("click", () => {
+    if (confirm("장부, 종가 기록, 설정을 모두 삭제할까요? 되돌릴 수 없습니다.")) {
+      data = normalize({}); save(); lastSignal = null; pendingPct = null; $("result").innerHTML = ""; renderSettings(); renderAll(); toast("모두 삭제했습니다.");
+    }
+  });
+  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+    showTab(b.dataset.tab);
+    if (b.dataset.tab === "profit") renderProfit();
+    if (b.dataset.tab === "review") renderReview();
+  }));
+  $("tradeTable").addEventListener("click", e => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    const i = Number(b.dataset.del);
+    const next = data.trades.filter((_, k) => k !== i);
+    if (!validTrades(next)) { toast("이 거래를 지우면 이후 매도 수량이 맞지 않습니다. 뒤쪽 거래부터 지워주세요."); return; }
+    data.trades = next; save(); renderAll(); toast("거래를 삭제했습니다.");
+  });
+}
+init();
+</script>
+</body>
+</html>

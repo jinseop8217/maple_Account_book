@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>주식 단타 매매 도우미</title>
+<title>TIGER 200 · 후보 C</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -93,7 +93,7 @@ button.small { padding: 4px 8px; font-size: .8rem; }
 
 .ladder { list-style: none; margin: 0; padding: 0; }
 .ladder li {
-  display: grid; grid-template-columns: 5.6rem 1fr 4.8rem; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 7.6rem 1fr 4.8rem; gap: 10px; align-items: center;
   padding: 5px 8px; border-radius: 5px; font-size: .88rem;
 }
 .ladder li.here { background: var(--bg); outline: 1.5px solid var(--accent); }
@@ -140,7 +140,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
 <body>
 <div class="wrap">
   <header>
-    <h1>평균회귀 매매 도우미 · 전략 A</h1>
+    <h1>평균회귀 매매 도우미 · 후보 C</h1>
     <p>코스피 종가 지수와 TIGER 200 가격을 넣으면, 목표 비중이 바뀔 때 사고팔 주수를 알려줍니다.</p>
   </header>
   <div id="monthEnd" class="banner" hidden>월말입니다. ‘점검’ 탭에서 MDD, 손익, 차입금을 재검토하세요.</div>
@@ -148,6 +148,8 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
   <div class="grid">
     <section class="panel" aria-labelledby="h-signal">
       <h2 id="h-signal">오늘 신호</h2>
+      <div class="field"><label for="day">종가 기준일</label><input type="date" id="day"></div>
+      <div class="hint" id="status"></div>
       <div class="row">
         <div class="field">
           <label for="idx">오늘 코스피 종가 지수</label>
@@ -165,15 +167,15 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       </div>
       <div class="actions">
         <button class="primary" id="calc">매매 수량 계산</button>
-        <button id="saveClose">오늘 종가 기록</button>
+        <button id="saveClose">종가 기록</button>
       </div>
       <div id="result" aria-live="polite"></div>
     </section>
 
     <section class="panel" aria-labelledby="h-ladder">
       <h2 id="h-ladder">지수별 목표 투자 비중</h2>
-      <ol class="ladder" id="ladder"></ol>
-      <div class="legend"><i></i>현재 보유 비중 (계산 후 표시)</div>
+      <div class="hint" id="baseInfo"></div><ol class="ladder" id="ladder"></ol>
+      <div class="legend"><i></i>현재 보유 비중 · 기준에서 양쪽으로 2%씩 도달할 때 변경</div>
     </section>
   </div>
 
@@ -190,14 +192,14 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     <div class="row3">
       <div class="field"><label for="tDate">거래일</label><input id="tDate" type="date"></div>
       <div class="field"><label for="tSide">구분</label>
-        <select id="tSide"><option value="buy">매수</option><option value="sell">매도</option></select></div>
+        <select id="tSide"><option value="buy">매수</option><option value="sell">매도</option><option value="div">분배금</option></select></div>
       <div class="field"><label for="tQty">수량(주)</label><input id="tQty" class="num" type="number" inputmode="numeric" min="1" step="1"></div>
       <div class="field"><label for="tPrice">체결 단가(TIGER 200, 원)</label><input id="tPrice" class="num" type="number" inputmode="decimal" step="any"></div>
       <div class="field"><label for="tFee">수수료(원, 비우면 자동)</label><input id="tFee" class="num" type="number" inputmode="decimal" step="any" min="0"></div>
     </div>
     <div class="hint num" id="feePreview" aria-live="polite"></div>
     <div class="actions" style="margin-top:8px"><button class="primary" id="addTrade">장부에 추가</button></div>
-    <div class="hint">이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 이미 기록한 거래도 수수료율이 바뀌면 자동으로 다시 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
+    <div class="hint">분배금은 입금일과 실수령 총액을 입력하세요. 수동 거래는 실제 체결 내역을 기록하는 용도입니다. 이미 보유 중인 주식이 있다면 평균단가로 매수 1건을 먼저 기록하세요. 현금은 기준 투자금에서 시작하고, 부족한 매수 금액은 차입금으로 계산됩니다. 이미 기록한 거래도 수수료율이 바뀌면 자동으로 다시 계산됩니다. 수수료는 설정의 수수료율로 자동 계산되며, MTS 체결 내역의 실제 수수료를 알면 직접 입력할 수 있습니다.</div>
     <div class="field" style="margin-top:16px;max-width:360px">
       <label for="appliedInput">마지막으로 맞춘 목표 비중(%)</label>
       <div class="actions" style="margin-top:0">
@@ -216,7 +218,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
       <input id="pPrice" class="num" type="number" inputmode="decimal" step="any">
     </div>
     <div class="stats" id="profitStats"></div>
-    <div class="hint" style="margin-top:10px">수수료는 설정의 수수료율(또는 거래별 직접 입력값)로 매수·매도 각각 계산합니다. 실현손익은 평균단가 방식이며, 매도한 수량만큼의 매수 수수료와 매도 수수료를 모두 반영합니다(이익·손실 동일). MTS는 매도 수수료만 차감하는 경우가 있어 매수 수수료만큼 숫자가 다를 수 있습니다. 이자는 반영하지 않습니다.</div>
+    <div class="hint" style="margin-top:10px">수수료는 설정의 수수료율(또는 거래별 직접 입력값)로 매수·매도 각각 계산합니다. 실현손익은 평균단가 방식이며, 매도한 수량만큼의 매수 수수료와 매도 수수료를 모두 반영합니다(이익·손실 동일). MTS는 매도 수수료만 차감하는 경우가 있어 매수 수수료만큼 숫자가 다를 수 있습니다. 차입이자는 거래일 사이의 주말을 포함해 연 4%로 일할 계산하고 별도 지출로 총손익과 순자산에 반영합니다. 분배금은 실수령액 기준입니다.</div>
   </section>
 
   <section class="panel tabpanel" id="tab-review" hidden>
@@ -225,7 +227,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     <ul class="checks">
       <li><label><input type="checkbox"> 차입금이 한도(최대 250만 원) 이내인가</label></li>
       <li><label><input type="checkbox"> 목표 비중이 바뀐 날에만 매매했는가</label></li>
-      <li><label><input type="checkbox"> 코스피 4,500~5,500 가정이 아직 유효한가</label></li>
+      <li><label><input type="checkbox"> 코스피 종가와 ER 전환일이 빠짐없이 기록됐는가</label></li>
       <li><label><input type="checkbox"> 이번 달 이자·수수료를 따로 확인했는가</label></li>
     </ul>
   </section>
@@ -234,9 +236,11 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     <h2>설정</h2>
     <div class="settings-grid" id="settingsForm"></div>
     <div class="field" style="margin-top:12px">
-      <label for="s_bands">비중표 (한 줄에 ‘지수 이상  비중%’)</label>
-      <textarea id="s_bands" spellcheck="false"></textarea>
-      <div class="hint">위에서부터 지수가 큰 순서입니다. 지수가 가장 낮은 줄 아래(예: 4,599 이하)는 ‘최하단 구간 비중’이 적용됩니다.</div>
+      <label for="history">거래일별 종가 · 날짜, 코스피, TIGER 200(선택)</label>
+      <textarea id="history" rows="8" spellcheck="false" placeholder="2025-12-29,4980.21,80000&#10;2025-12-30,5010.35,80500"></textarea>
+      <div class="hint">해당 연도 첫 거래일 직전 20거래일부터 기준일까지 빠짐없이 입력하세요. 연초부터 하락장 상태를 이어가려면 과거 이력도 포함하세요. 입력한 날짜만 거래일로 간주합니다. 연초 첫 기록이 실제 첫 거래일인지 확인하세요. 쉼표 또는 공백으로 구분하고 숫자의 천 단위 쉼표는 빼세요. 전체 목록을 편집한 뒤 설정을 저장하세요.</div>
+      <p class="sub">원금 500만 원 · 차입 한도 250만 원 · 매수 후 최대 750만 원 · 연 4%</p>
+      <div class="hint">첫 거래일 포함 직전 6개 종가 평균을 100P 단위로 반올림합니다. 연초 첫 종가의 10%만큼 상단 5일 또는 하단 3일 연속 충족 시 다음 거래일에 기준을 이동합니다. 간격은 현재 기준의 2%이며 위로 18%p씩, 아래로 10%p씩 조정합니다.<br>ER(20) ≤ −0.30이면 다음 종가에 전량 매도합니다. 중단 중에도 기준을 갱신하고 ER ≥ −0.20이 5일 연속이면 다음 종가에 재개합니다. 20일간 변동이 없으면 ER은 0으로 처리합니다.</div>
     </div>
     <div class="actions" style="margin-top:14px">
       <button class="primary" id="saveSettings">설정 저장</button>
@@ -264,7 +268,7 @@ footer { margin-top: 28px; font-size: .8rem; color: var(--muted); }
     </div>
   </section>
 
-  <footer>참고용 계산 도구입니다. 수수료·세금·이자는 반영하지 않았고, 차입(대출) 투자는 손실이 원금보다 커질 수 있습니다. 투자 판단과 책임은 본인에게 있습니다.</footer>
+  <footer>참고용 계산 도구입니다. 세금은 별도로 계산하지 않으며, 차입(대출) 투자는 손실이 원금보다 커질 수 있습니다. 투자 판단과 책임은 본인에게 있습니다.</footer>
 </div>
 <div id="toast" role="status"></div>
 
@@ -275,21 +279,18 @@ const DEFAULTS = {
   base_budget: 5000000,   // 기준 투자금 (비중 100%)
   max_borrow: 2500000,    // 최대 추가 차입 한도
   round_up: 1,            // 목표 수량 올림(1) / 버림(0)
-  low_pct: 150,           // 비중표 최하단 지수 미만 구간의 비중
   mdd_alert: 10,
   fee_rate: 0.0146,       // 매매 수수료율(%) - 매수·매도 각각 적용 (실제 체결 수수료 3건으로 역산)
   fee_unit: 10,           // 수수료 절사 단위(원). MTS는 10원 미만 절사
-  bands: [[5500, 10], [5400, 20], [5300, 40], [5200, 60], [5100, 80],
-          [5000, 100], [4900, 110], [4800, 120], [4700, 130], [4600, 140]]
 };
-const NUM_KEYS = ["base_budget", "max_borrow", "round_up", "low_pct", "mdd_alert", "fee_rate", "fee_unit"];
+const NUM_KEYS = ["round_up","mdd_alert","fee_rate","fee_unit"];
 const LABELS = {
   base_budget: "기준 투자금(원, 비중 100%)", max_borrow: "최대 차입 한도(원)",
-  round_up: "목표 수량 처리 (1=올림, 0=버림)", low_pct: "최하단 구간 비중(%)", mdd_alert: "MDD 경고 기준(%)",
+  round_up: "목표 수량 처리 (1=올림, 0=버림)", mdd_alert: "MDD 경고 기준(%)",
   fee_rate: "매매 수수료율(%, 매수·매도 각각)", fee_unit: "수수료 절사 단위(원, 1=절사 안 함)"
 };
-const KEY = "mean-reversion-ledger-v1";
-const VERSION = 4;
+const KEY = "tiger200-c-v5";
+const VERSION = 5;
 let migrated = false;
 
 const $ = id => document.getElementById(id);
@@ -312,24 +313,20 @@ function toast(msg) {
 }
 
 /* ---------- 저장 ---------- */
-const validBands = b => Array.isArray(b) && b.length > 0 &&
-  b.every(x => Array.isArray(x) && x.length === 2 && isFinite(x[0]) && isFinite(x[1]));
+const dateOK=d=>typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
 function normalize(d) {
   d = d || {};
   const st = d.settings || {};
   const s = clone(DEFAULTS);
-  if ((d.version || 1) >= VERSION) {
-    for (const k of NUM_KEYS) if (typeof st[k] === "number" && isFinite(st[k])) s[k] = st[k];
-    if (validBands(st.bands)) s.bands = clone(st.bands);
-  } else if (typeof st.base_budget === "number" && st.base_budget > 0) s.base_budget = st.base_budget;
-  s.bands.sort((a, b) => b[0] - a[0]);
+  for(const k of NUM_KEYS) if(Number.isFinite(st[k]) && st[k]>=0) s[k]=st[k];
   const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
   if (!d.feeInit && !(typeof st.fee_rate === "number" && st.fee_rate > 0)) s.fee_rate = DEFAULTS.fee_rate;   // 수수료 기능 도입 시 한 번만 기본값 적용
   const out = { version: VERSION, settings: s, feeInit: true };
-  out.appliedPct = typeof d.appliedPct === "number" && isFinite(d.appliedPct) ? d.appliedPct : null;
+  out.appliedPct = d.version===VERSION && typeof d.appliedPct === "number" && isFinite(d.appliedPct) ? d.appliedPct : null;
   out.trades = (Array.isArray(d.trades) ? d.trades : []).filter(t =>
-    t && (t.side === "buy" || t.side === "sell") && t.qty > 0 && isFinite(t.price) && typeof t.date === "string").sort(byDate);
-  out.closes = (Array.isArray(d.closes) ? d.closes : []).filter(c => c && isFinite(c.index) && typeof c.date === "string").sort(byDate);
+    t && (["buy","sell","div"].includes(t.side)) && Number.isSafeInteger(t.qty) && t.qty>0 && Number.isFinite(t.price) && t.price>0 && dateOK(t.date)).sort(byDate);
+  out.closes = (Array.isArray(d.closes) ? d.closes : []).filter(c => c && Number.isFinite(c.index) && c.index>0 && dateOK(c.date)).sort(byDate);
+  out.closes=[...new Map(out.closes.map(c=>[c.date,c])).values()];
   return out;
 }
 function load() {
@@ -346,7 +343,7 @@ function save() {
 
 /* ---------- 장부 계산: 이동평균법 + 현금/차입금 ---------- */
 function feeOf(t, noFee) {
-  if (noFee) return 0;
+  if (noFee || t.side==="div") return 0;
   if (typeof t.fee === "number" && isFinite(t.fee) && t.fee >= 0) return t.fee;   // 직접 입력한 수수료 우선
   const raw = t.qty * t.price * data.settings.fee_rate / 100;
   const unit = Math.max(1, data.settings.fee_unit || 1);
@@ -356,8 +353,14 @@ function replay(trades, upto, noFee) {
   // 이동평균(평균단가) 방식. 매수 수수료는 평균단가에 포함되고,
   // 매도하면 매도 수량만큼의 매수 수수료와 매도 수수료가 실현손익에서 모두 차감된다.
   let qty = 0, avg = 0, realized = 0, cash = data.settings.base_budget, debt = 0, fees = 0;
+  let interest=0, dividends=0, prior=null, breach=false;
+  function accrue(day){
+    if(prior && day>prior) interest+=debt*.04*(Date.parse(day)-Date.parse(prior))/86400000/365;
+    prior=day;
+  }
   for (const t of trades) {
     if (upto && t.date > upto) break;
+    accrue(t.date);
     const amt = t.qty * t.price, fee = feeOf(t, noFee);
     fees += fee;
     if (t.side === "buy") {
@@ -366,6 +369,11 @@ function replay(trades, upto, noFee) {
       qty += t.qty;
       const useCash = Math.min(cash, cost);          // 현금이 부족하면 필요한 만큼만 차입
       cash -= useCash; debt += cost - useCash;
+      if(debt>2500000 || qty*t.price>7500000) breach=true;
+    } else if(t.side==="div"){
+      dividends+=amt;
+      const repay=Math.min(debt,amt);
+      debt-=repay; cash+=amt-repay;
     } else {
       const net = amt - fee;                         // 매도 수수료는 매도 대금에서 차감
       realized += net - avg * t.qty;                 // 매도 수량 × 평균단가(매수 수수료 포함)를 원가로 차감
@@ -375,76 +383,80 @@ function replay(trades, upto, noFee) {
       debt -= repay; cash += net - repay;
     }
   }
-  return { qty, avg, costBasis: qty * avg, realized, cash, debt, fees };
+  accrue(upto || todayStr());
+  return { interest, dividends, breach, qty, avg, costBasis: qty * avg, realized, cash, debt, fees };
 }
 function validTrades(trades) {
   let q = 0;
-  for (const t of trades) { q += t.side === "buy" ? t.qty : -t.qty; if (q < 0) return false; }
+  for (const t of trades) { if(t.side==="div")continue; q += t.side === "buy" ? t.qty : -t.qty; if (q < 0) return false; }
   return true;
 }
 
-/* ---------- 전략 A: 지수 구간별 목표 비중 ---------- */
-function bandIndex(index, s) {
-  const i = s.bands.findIndex(b => index >= b[0]);
-  return i === -1 ? s.bands.length : i;
+/* 후보 C · 날짜별 종가에서 상태를 재구성 */
+const point=x=>Number(x.toFixed(8)).toLocaleString("ko-KR",{maximumFractionDigits:8});
+function weight(x,b){
+  const n=Math.min(5,Math.floor(Math.abs(x-b)*50/b+1e-10));
+  return 100+(x>=b?-18:10)*n;
 }
-function targetPct(index, s) {
-  const i = bandIndex(index, s);
-  return i === s.bands.length ? s.low_pct : s.bands[i][1];
+function strategy(rows){
+ let warmup=0,base=null,move=0,high=0,low=0,shift=0,paused=false,toggle=false,run=0,er=null,start="",changed=false;
+ for(let i=0;i<rows.length;i++){
+   const {date,index:x}=rows[i];
+   changed=toggle;
+   if(toggle){paused=!paused;run=0;toggle=false}
+   if(!i || date.slice(0,4)!==rows[i-1].date.slice(0,4)){
+     warmup=i; start=date; move=x/10; high=low=shift=0;
+     base=i<5?null:100*Math.round(rows.slice(i-5,i+1).reduce((a,c)=>a+c.index,0)/600+1e-10);
+   }else if(shift){
+     base=+(base+shift*move).toFixed(8); high=low=shift=0;
+   }
+   if(base){
+     high=x>=base+move-1e-8?high+1:0;
+     low=x<=base-move+1e-8?low+1:0;
+     shift=high>=5?1:low>=3?-1:0;
+   }
+   if(i>=20){
+     let sum=0;
+     for(let j=i;j>i-20;j--) sum+=Math.abs(rows[j].index-rows[j-1].index);
+     er=sum? (x-rows[i-20].index)/sum:0;
+     run=paused && er>=-.2-1e-12?run+1:0;
+     toggle=paused?run>=5:er<=-.3+1e-12;
+   }
+ }
+ return {warmup,base,move,high,low,shift,paused,toggle,run,er,start,changed};
 }
-function makeSignal(index, holdings, price) {
-  const s = data.settings, budget = s.base_budget;
-  const pct = targetPct(index, s);
-  const amt = budget * pct / 100;
-  const raw = amt / price;
-  const targetQty = s.round_up ? up(raw) : down(raw);
-  const r = replay(data.trades);
-  const applied = data.appliedPct;
-  const notes = [];
-  let action = "wait", qty = 0, borrow = 0, repay = 0, fee = 0;
-
-  if (applied !== null && applied === pct) {
-    notes.push("목표 비중이 " + pct + "% 그대로라 매매하지 않습니다. (비중 구간이 바뀔 때만 조정)");
-  } else {
-    if (applied === null) notes.push("적용 중인 비중 기록이 없어 보유 수량을 목표에 맞춥니다.");
-    else notes.push("목표 비중 변경: " + applied + "% → " + pct + "%");
-    notes.push("목표 금액 " + won(amt) + " ÷ " + fmt(price) + "원 = " + raw.toFixed(2) + "주 → " + (s.round_up ? "올림" : "버림") + " 목표 " + fmt(targetQty) + "주");
-    const diff = targetQty - holdings;
-    if (diff > 0) {
-      qty = diff;
-      const room = r.cash + Math.max(0, s.max_borrow - r.debt);
-      const costOf = q => q * price + feeOf({ qty: q, price });   // 매수대금 + 수수료
-      if (costOf(qty) > room) {
-        let q2 = qty;
-        while (q2 > 0 && costOf(q2) > room) q2--;
-        notes.push("차입 한도 제한(수수료 포함): " + fmt(qty) + "주 → " + fmt(q2) + "주");
-        qty = q2;
-      }
-      if (qty > 0) {
-        fee = feeOf({ qty, price });
-        const cost = qty * price + fee;
-        borrow = Math.max(0, cost - r.cash);
-        action = "buy";
-        const useCash = Math.min(r.cash, cost);
-        notes.push("매수 대금 " + won(qty * price) + " + 수수료 " + won(fee) + " = 총 " + won(cost) + " (현금 " + won(useCash) + " + 차입 " + won(borrow) + ")");
-        notes.push("차입금 잔액 " + won(r.debt) + " → " + won(r.debt + borrow) + " (한도 " + won(s.max_borrow) + ")");
-      }
-    } else if (diff < 0) {
-      qty = Math.min(holdings, -diff);
-      action = "sell";
-      fee = feeOf({ qty, price });
-      const net = qty * price - fee;
-      repay = Math.min(r.debt, net);
-      notes.push("매도 대금 " + won(qty * price) + " − 수수료 " + won(fee) + " = 실수령 " + won(net) + " (차입금 상환 " + won(repay) + ", 현금 입금 " + won(net - repay) + ")");
-      notes.push("차입금 잔액 " + won(r.debt) + " → " + won(r.debt - repay));
-    } else notes.push("이미 목표 수량만큼 보유 중입니다.");
-  }
-  if (qty <= 0) { action = "wait"; qty = 0; }
-  return { action, qty, pct, amt, raw, targetQty, holdings, curVal: holdings * price, curPct: holdings * price / budget * 100,
-           tradeAmt: qty * price, fee, notes, applied };
+function snapshot(date,index){
+ const rows=data.closes.filter(c=>c.date<date);
+ rows.push({date,index}); return strategy(rows);
 }
-
-/* ---------- MDD (순자산 기준) ---------- */
+function makeSignal(index,holdings,price){
+ const date=$("day").value, st=snapshot(date,index);
+ const {base,move,high,low,shift,paused,toggle,run,er,changed}=st;
+ const pct=paused?0:weight(index,base), amt=pct*50000,curVal=price*holdings,curPct=curVal/50000;
+ const r=replay(data.trades,date),applied=data.appliedPct;
+ const notes=["연초 첫 기록 "+st.start+" · 이동 폭 "+point(move)+"P",
+ "상단 "+point(base+move)+"P 이상 "+high+"/5일 · 하단 "+point(base-move)+"P 이하 "+low+"/3일",
+ "ER(20) "+er.toFixed(4)+" · "+(paused?"매매 중단 · 회복 "+run+"/5일":changed?"오늘 매매 재개":"정상 매매")];
+ if(shift)notes.push("다음 거래일 기준 "+point(base+shift*move)+"P 예정 (연초에는 새로 산정)");
+ if(toggle)notes.push(paused?"다음 거래일 종가에 최신 기준으로 매매 재개":"다음 거래일 종가에 전량 매도 후 매수 중단");
+ let target=holdings;
+ if(paused)target=0;
+ else if(applied===pct && !(changed && !holdings))notes.push("목표 비중 유지 · 가격 변동만으로 매매하지 않습니다.");
+ else{
+   target=Math.min(Math.floor(7500000/price),data.settings.round_up?up(amt/price):down(amt/price));
+   const funds=r.cash+2500000-r.debt;
+   if(target>holdings){
+     const wanted=target;
+     target=Math.min(target,holdings+Math.max(0,Math.floor(funds/price)));
+     while(target>holdings && (target-holdings)*price+feeOf({qty:target-holdings,price})>funds)target--;
+     if(target<wanted)notes.push("수수료를 포함해 차입 한도 안에서 매수 수량을 줄였습니다.");
+   }
+ }
+ const qty=Math.abs(target-holdings),action=target>holdings?"buy":target<holdings?"sell":"wait";
+ const fee=feeOf({qty,price}),tradeAmt=qty*price;
+ notes.push("거래 후 "+target+"주 · 평가 "+won(target*price)+" · 예상 차입 "+won(Math.max(0,r.debt-r.cash+(target-holdings)*price+fee)));
+ return {pct,amt,curVal,curPct,notes,qty,action,fee,tradeAmt,applied,st};
+}
 function calcMDD() {
   const pts = data.closes.filter(c => c.price > 0);
   if (!pts.length) return null;
@@ -452,7 +464,7 @@ function calcMDD() {
   let peak = base, mdd = 0, trough = null;
   for (const c of pts) {
     const r = replay(data.trades, c.date);
-    const eq = r.cash + r.qty * c.price - r.debt;
+    const eq = r.cash + r.qty * c.price - r.debt - r.interest;
     if (eq > peak) peak = eq;
     const dd = peak ? (peak - eq) / peak * 100 : 0;
     if (dd > mdd) { mdd = dd; trough = c.date; }
@@ -477,51 +489,64 @@ function calc() {
   const index = readNum("idx", "오늘 코스피 종가 지수를 입력하세요."); if (index === null) return;
   const price = readNum("price", "TIGER 200 종가를 입력하세요."); if (price === null) return;
   const raw = $("hold").value.trim();
+  if(raw && (!Number.isSafeInteger(+raw)||+raw<0))return toast("보유 수량은 0 이상의 정수로 입력하세요.");
+  pendingPct=null;
+  const day=$("day").value;
+  if(!dateOK(day))return toast("기준일을 확인하세요.");
+  const st=snapshot(day,index);
+  renderLadder(index,NaN,st);
+  if(!st.base || st.warmup<20 || st.er===null || data.trades.some(t=>t.date>day)){
+    $("result").textContent=data.trades.some(t=>t.date>day)?"기준일 이후 거래가 있습니다. 최신 거래일로 계산하세요.":"설정에서 전년도 말 20거래일과 연초 첫 거래일부터의 종가를 입력하세요.";
+    return;
+  }
   const lq = ledgerQty();
   const holdings = raw === "" ? lq : Math.max(0, Math.floor(Number(raw)));
   const sig = makeSignal(index, holdings, price);
   lastSignal = { index, price, holdings, sig };
   const label = { buy: "매수", sell: "매도", wait: "관망" }[sig.action];
   let html = '<div class="verdict ' + sig.action + ' num">' + (sig.action === "wait" ? "오늘은 매매 없음" : label + " " + fmt(sig.qty) + "주") + "</div>";
-  html += '<div class="sub num">코스피 ' + fmt(index) + " · TIGER 200 " + fmt(price) + "원";
+  html += '<div class="sub num">코스피 ' + point(index) + " · TIGER 200 " + fmt(price) + "원";
   if (sig.action !== "wait") html += " · " + label + " 금액 약 " + won(sig.tradeAmt) + " (수수료 " + won(sig.fee) + " 별도)";
   html += "</div>";
   html += '<div class="sub num">목표 비중 ' + sig.pct + "% (" + won(sig.amt) + ") · 현재 보유 " + fmt(holdings) + "주 = " + sig.curPct.toFixed(1) + "% (" + won(sig.curVal) + ")</div>";
   if (raw !== "" && holdings !== lq) html += '<div class="sub">장부(' + fmt(lq) + "주)와 달라 입력하신 수량 기준으로 계산했습니다. 현금·차입금은 장부 기준입니다.</div>";
   html += '<ul class="notes">' + sig.notes.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>";
   if (sig.action !== "wait") html += '<div class="actions" style="margin-top:12px"><button id="toLedger">체결했다면 장부에 기록</button></div>';
-  else if (sig.applied === null) html += '<div class="actions" style="margin-top:12px"><button id="setApplied">이 비중(' + sig.pct + '%)을 현재 적용 비중으로 저장</button></div>';
+  else if (sig.applied !== sig.pct) html += '<div class="actions" style="margin-top:12px"><button id="setApplied">이 비중(' + sig.pct + '%)을 현재 적용 비중으로 저장</button></div>';
   $("result").innerHTML = html;
   const b = $("toLedger");
   if (b) b.addEventListener("click", () => {
-    showTab("ledger"); pendingPct = sig.pct;
-    $("tSide").value = sig.action; $("tQty").value = sig.qty; $("tPrice").value = price; $("tDate").value = todayStr();
+    showTab("ledger"); pendingPct = {day,index,price,sig}; $("tFee").value="";
+    $("tSide").value = sig.action; $("tSide").onchange(); $("tQty").value = sig.qty; $("tPrice").value = price; $("tDate").value = day;
     updateFeePreview(); $("tQty").focus();
   });
   const sb = $("setApplied");
-  if (sb) sb.addEventListener("click", () => { data.appliedPct = sig.pct; save(); refreshHint(); toast("적용 중인 목표 비중을 " + sig.pct + "%로 저장했습니다."); calc(); });
-  renderLadder(index, sig.curPct);
+  if (sb) sb.addEventListener("click", () => { record(day,index,price); data.appliedPct = sig.pct; save(); renderAll(); refreshHint(); toast("적용 중인 목표 비중을 " + sig.pct + "%로 저장했습니다."); calc(); });
+  renderLadder(index, sig.curPct,st);
 }
 function saveClose() {
   const index = readNum("idx", "오늘 코스피 종가 지수를 입력하세요."); if (index === null) return;
   const price = parseFloat($("price").value);
   const hasP = isFinite(price) && price > 0;
-  const d = todayStr();
-  data.closes = data.closes.filter(c => c.date !== d);
-  data.closes.push(hasP ? { date: d, index, price } : { date: d, index });
-  data.closes.sort((a, b) => a.date < b.date ? -1 : 1);
-  save(); toast("오늘(" + d + ") 종가를 기록했습니다." + (hasP ? "" : " TIGER 200 가격이 없으면 MDD 계산에서 제외됩니다."));
-  renderAll();
+  const d=$("day").value;
+  if(!dateOK(d))return toast("기준일을 입력하세요.");
+  record(d,index,hasP?price:null);save();renderAll();
+  if(hasP)calc();
+  toast(d+" 종가를 기록했습니다.");
 }
-
-/* ---------- 화면: 사다리 ---------- */
-function renderLadder(index, curPct) {
-  const s = data.settings, B = s.bands;
-  const rows = B.map((b, i) => ({
-    label: i === 0 ? fmt(b[0]) + " 이상" : fmt(b[0]) + " ~ " + fmt(B[i - 1][0] - 1), pct: b[1]
-  }));
-  rows.push({ label: fmt(B[B.length - 1][0] - 1) + " 이하", pct: s.low_pct });
-  const hereIdx = isFinite(index) ? bandIndex(index, s) : -1;
+function record(date,index,price){
+ const old=data.closes.find(c=>c.date===date);
+ data.closes=data.closes.filter(c=>c.date!==date).concat({date,index,price:price||old?.price||null}).sort((a,b)=>a.date.localeCompare(b.date));
+ $("pPrice").value="";
+}
+function renderLadder(index,curPct,st=strategy(data.closes)){
+  const s=data.settings,b=st.base||5000;
+  $("baseInfo").textContent=(st.base?"기준 "+point(b)+"P · 간격 "+point(b*.02)+"P":"예시 · 기준 5,000P · 간격 100P")+(st.paused?" · 중단 중 실제 목표 0%":"");
+  const rows=Array.from({length:11},(_,i)=>{
+    const n=5-i,x=b*(1+n*.02);
+    return {label:n===0?point(b)+" 기준":(n>0?"≥ ":"≤ ")+point(x),pct:weight(x,b)};
+  });
+  const hereIdx=st.base&&!st.paused&&isFinite(index)?rows.findIndex(r=>r.pct===weight(index,b)):-1;
   const maxT = Math.max(...rows.map(r => r.pct), 1);
   $("ladder").innerHTML = rows.map((r, i) => {
     const here = i === hereIdx;
@@ -548,7 +573,7 @@ function renderLedger() {
   });
   $("tradeTable").innerHTML = "<table><thead><tr><th>날짜</th><th>구분</th><th>수량</th><th>단가</th><th>금액</th><th>수수료</th><th>실현손익</th><th>잔고</th><th>차입금</th><th></th></tr></thead><tbody>" +
     rows.slice().reverse().map(r =>
-      "<tr><td class='num'>" + esc(r.t.date) + "</td><td>" + (r.t.side === "buy" ? "매수" : "매도") + "</td>" +
+      "<tr><td class='num'>" + esc(r.t.date) + "</td><td>" + (r.t.side==="div"?"분배금":r.t.side === "buy" ? "매수" : "매도") + "</td>" +
       "<td class='num'>" + fmt(r.t.qty) + "</td><td class='num'>" + fmt(r.t.price, r.t.price % 1 ? 2 : 0) + "</td>" +
       "<td class='num'>" + fmt(r.t.qty * r.t.price) + "</td>" +
       "<td class='num'>" + fmt(feeOf(r.t)) + "</td>" +
@@ -559,6 +584,7 @@ function renderLedger() {
 }
 function addTrade() {
   const t = { date: $("tDate").value, side: $("tSide").value, qty: Math.floor(Number($("tQty").value)), price: Number($("tPrice").value) };
+  if(t.side==="div"){t.qty=1;t.fee=0;}
   if (!t.date || !(t.qty > 0) || !(t.price > 0)) { toast("날짜, 수량, 단가를 모두 입력하세요."); return; }
   const feeRaw = $("tFee").value.trim();
   if (feeRaw !== "") {
@@ -568,11 +594,22 @@ function addTrade() {
   }
   const next = data.trades.concat([t]).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   if (!validTrades(next)) { toast("보유 수량보다 많이 매도할 수 없습니다. 초기 보유분을 매수로 먼저 기록하세요."); return; }
-  data.trades = next;
-  if (pendingPct !== null) { data.appliedPct = pendingPct; pendingPct = null; }
+  if((t.side==="buy" && replay(next).breach) || replay(next).debt>2500000)return toast("매수 후 평가액 750만 원 또는 차입금 250만 원 한도를 확인하세요.");
+  const p=pendingPct;
+  const close=data.closes.find(c=>c.date===t.date);
+  const x=p?.day===t.date?p.index:close?.index;
+  const st=x?snapshot(t.date,x):null;
+  if(t.side==="buy" && st?.paused)return toast("매매 중단 기간에는 매수할 수 없습니다.");
+  if(p && p.day===t.date && p.sig.action===t.side && p.price===t.price && p.sig.qty===t.qty){
+    t.applied=p.sig.pct;record(t.date,p.index,p.price);
+  }else if(t.side!=="div" && st?.base && st.er!==null)t.applied=st.paused?0:weight(x,st.base);
+  data.trades=next;
+  if(t.applied!=null)data.appliedPct=next.filter(v=>v.applied!=null).at(-1).applied;
+  pendingPct=null;
+  $("hold").value="";
   save();
-  $("tQty").value = ""; $("tPrice").value = ""; $("tFee").value = ""; updateFeePreview();
-  toast((t.side === "buy" ? "매수 " : "매도 ") + fmt(t.qty) + "주를 장부에 추가했습니다.");
+  $("tQty").value = t.side==="div"?1:""; $("tPrice").value = ""; $("tFee").value = ""; updateFeePreview();
+  toast(t.side==="div"?"분배금을 기록했습니다.":(t.side === "buy" ? "매수 " : "매도 ") + fmt(t.qty) + "주를 장부에 추가했습니다.");
   renderAll();
 }
 function saveApplied() {
@@ -590,6 +627,7 @@ function updateFeePreview() {
   const qty = Math.floor(Number($("tQty").value)), price = Number($("tPrice").value);
   const el = $("feePreview"), fi = $("tFee");
   if (!(qty > 0) || !(price > 0)) { el.textContent = ""; fi.placeholder = "비우면 자동"; return; }
+  if($("tSide").value==="div"){el.textContent="분배금은 차입금부터 상환합니다.";return;}
   const auto = feeOf({ qty, price });
   fi.placeholder = "자동 " + fmt(auto);
   const s = data.settings;
@@ -616,17 +654,18 @@ function renderProfit() {
     stat("평균 단가(매수 수수료 포함)", fmt(r.avg, 1)) +
     stat("실현 손익", signed(r.realized), cls(r.realized)) +
     stat("평가 손익(예상 매도 수수료 차감)", ok ? signed(unreal) : "-", ok ? cls(unreal) : "") +
-    stat("총 손익", ok ? signed(r.realized + unreal) : "-", ok ? cls(r.realized + unreal) : "") +
+    stat("누적 분배금",won(r.dividends))+stat("누적 이자(오늘까지)",won(r.interest))+
+    stat("총 손익", ok||!r.qty ? signed(r.realized+unreal+r.dividends-r.interest) : "-") +
     stat("평가 금액", ok ? fmt(value) : "-") +
     stat("현금", fmt(r.cash)) +
     stat("누적 수수료", fmt(r.fees)) +
     stat("차입금 잔액", fmt(r.debt), r.debt > 0 ? "neg" : "") +
-    stat("순자산(평가금액+현금−차입금−예상 매도 수수료)", ok ? fmt(value + r.cash - r.debt - sellFee) : "-");
+    stat("순자산(평가금액+현금−차입금−예상 매도 수수료−이자)", ok||!r.qty ? fmt(value + r.cash - r.debt - sellFee - r.interest) : "-");
 }
 function renderReview() {
   const s = data.settings, r = replay(data.trades), m = calcMDD();
   const month = todayStr().slice(0, 7);
-  const mReal = r.realized - replay(data.trades, month + "-00").realized;
+  const mReal = r.realized - replay(data.trades, new Date(Date.parse(month+"-01")-86400000).toISOString().slice(0,10)).realized;
   const alert = m && m.mdd >= s.mdd_alert;
   const overDebt = r.debt > s.max_borrow;
   $("reviewStats").innerHTML =
@@ -645,7 +684,7 @@ function renderSettings() {
   const s = data.settings;
   $("settingsForm").innerHTML = NUM_KEYS.map(k =>
     '<div class="field"><label for="s_' + k + '">' + esc(LABELS[k]) + '</label><input id="s_' + k + '" class="num" type="number" step="any" value="' + s[k] + '"></div>').join("");
-  $("s_bands").value = s.bands.map(b => b[0] + "  " + b[1]).join("\n");
+  $("history").value=data.closes.map(c=>[c.date,c.index,c.price||""].join(",")).join("\n");
 }
 function saveSettings() {
   const next = clone(data.settings);
@@ -659,17 +698,17 @@ function saveSettings() {
   if (next.fee_rate < 0 || next.fee_rate > 1) { toast("수수료율은 0~1(%) 사이로 입력하세요."); return; }
   if (next.max_borrow < 0) { toast("차입 한도는 0 이상이어야 합니다."); return; }
   next.round_up = next.round_up ? 1 : 0;
-  const bands = [];
-  for (const line of $("s_bands").value.split("\n")) {
-    const t = line.trim(); if (!t) continue;
-    const p = t.replace(/,/g, "").split(/\s+/).map(Number);
-    if (p.length !== 2 || !p.every(isFinite) || p[1] < 0) { toast("비중표 형식을 확인하세요: ‘지수  비중’ 한 줄에 하나씩"); return; }
-    bands.push(p);
+  const days=new Map();
+  for(const line of $("history").value.split("\n")){
+    if(!line.trim())continue;
+    const a=line.trim().replace(/,$/,"").split(/\s*,\s*|\s+/);
+    const [date,x,p]=a;
+    if(!dateOK(date)||a.length>3||!(+x>0)||!isFinite(+x)||(p&&(!(+p>0)||!isFinite(+p)))||days.has(date))return toast("종가 날짜 중복 또는 형식 오류 · "+line);
+    days.set(date,{date,index:+x,price:p?+p:null});
   }
-  if (!bands.length) { toast("비중표가 비어 있습니다."); return; }
-  bands.sort((a, b) => b[0] - a[0]);
-  next.bands = bands;
-  data.settings = next; save(); toast("설정을 저장했습니다."); renderSettings(); renderAll();
+  data.closes=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  $("pPrice").value="";
+  data.settings = next; fillDay(); save(); toast("설정을 저장했습니다."); renderSettings(); renderAll();
 }
 
 /* ---------- 수수료율 역산 ---------- */
@@ -685,6 +724,7 @@ function mtsGross(trades, idx) {
   let qty = 0, avg = 0, g = 0;
   for (let i = 0; i <= idx; i++) {
     const t = trades[i];
+    if(t.side==="div")continue;
     if (t.side === "buy") { avg = (avg * qty + t.qty * t.price) / (qty + t.qty); qty += t.qty; }
     else { if (i === idx) g = (t.price - avg) * t.qty; qty -= t.qty; if (qty === 0) avg = 0; }
   }
@@ -743,7 +783,7 @@ function importData(file) {
     try {
       const d = normalize(JSON.parse(rd.result));
       if (!validTrades(d.trades)) throw new Error("bad");
-      data = d; save(); renderSettings(); renderAll(); toast("백업을 불러왔습니다.");
+      data = d; fillDay(); $("pPrice").value=""; save(); renderSettings(); renderAll(); toast("백업을 불러왔습니다.");
     } catch (e) { toast("백업 파일을 읽지 못했습니다. 파일을 확인하세요."); }
   };
   rd.readAsText(file);
@@ -756,21 +796,32 @@ function showTab(name) {
 }
 function renderAll() {
   refreshHint(); renderLedger(); renderProfit(); renderReview(); renderCalibrate();
-  const idx = parseFloat($("idx").value);
-  if (lastSignal) renderLadder(lastSignal.index, lastSignal.sig.curPct);
-  else renderLadder(isFinite(idx) ? idx : NaN, NaN);
+  pendingPct=null;lastSignal=null;$("result").textContent="";
+  const d=$("day").value, rows=data.closes.filter(c=>c.date<=d),lc=rows.at(-1);
+  $("status").textContent=lc?"마지막 기록 "+lc.date+" · "+rows.length+"거래일 · 매매가 없어도 매일 종가를 기록하세요.":"처음 사용 시 설정 탭에서 과거 종가를 입력하세요.";
+  $("history").value=data.closes.map(c=>[c.date,c.index,c.price||""].join(",")).join("\n");
+  renderLadder(lc?.index,NaN,strategy(rows));
+}
+function fillDay(){
+ const lc=data.closes.find(c=>c.date===$("day").value);
+ $("idx").value=lc?.index||"";$("price").value=lc?.price||"";
 }
 function init() {
-  $("tDate").value = todayStr();
-  if (data.closes.length) {
-    const lc = data.closes[data.closes.length - 1];
-    $("idx").value = lc.index;
-    if (lc.price > 0) $("price").value = lc.price;
-  }
-  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  $("day").value=$("tDate").value=todayStr();
+  fillDay();
+  $("day").onchange=()=>{fillDay();renderAll()};
+  for(const id of ["idx","price","hold"])$(id).oninput=()=>{pendingPct=null;$("result").textContent=""};
+  $("tSide").onchange=()=>{
+    const div=$("tSide").value==="div";
+    $("tQty").disabled=$("tFee").disabled=div;
+    $("tQty").value=div?1:"";$("tFee").value="";$("tPrice").value="";
+    document.querySelector('[for="tPrice"]').textContent=div?"분배금 실수령 총액(원)":"체결 단가(TIGER 200, 원)";
+    updateFeePreview();
+  };
+    const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   $("monthEnd").hidden = now.getDate() < end - 2;
   renderSettings(); renderAll();
-  if (migrated) { save(); toast("전략 A 규칙으로 바뀌었습니다. 설정 탭에서 값을 확인하세요."); }
+  if (migrated) { save(); toast("후보 C 규칙으로 바뀌었습니다. 설정 탭에서 값을 확인하세요."); }
 
   $("calc").addEventListener("click", calc);
   $("saveClose").addEventListener("click", saveClose);
@@ -788,7 +839,7 @@ function init() {
   $("importFile").addEventListener("change", e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ""; });
   $("wipeBtn").addEventListener("click", () => {
     if (confirm("장부, 종가 기록, 설정을 모두 삭제할까요? 되돌릴 수 없습니다.")) {
-      data = normalize({}); save(); lastSignal = null; pendingPct = null; $("result").innerHTML = ""; renderSettings(); renderAll(); toast("모두 삭제했습니다.");
+      data = normalize({}); fillDay(); $("pPrice").value=""; save(); lastSignal = null; pendingPct = null; $("result").innerHTML = ""; renderSettings(); renderAll(); toast("모두 삭제했습니다.");
     }
   });
   document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
@@ -800,8 +851,9 @@ function init() {
     const b = e.target.closest("[data-del]"); if (!b) return;
     const i = Number(b.dataset.del);
     const next = data.trades.filter((_, k) => k !== i);
+    if(replay(next).breach && !replay(data.trades).breach)return toast("삭제하면 이후 매수 한도를 초과합니다.");
     if (!validTrades(next)) { toast("이 거래를 지우면 이후 매도 수량이 맞지 않습니다. 뒤쪽 거래부터 지워주세요."); return; }
-    data.trades = next; save(); renderAll(); toast("거래를 삭제했습니다.");
+    data.trades = next; if(data.appliedPct!=null)data.appliedPct=next.filter(t=>t.applied!=null).at(-1)?.applied??null; save(); renderAll(); toast("거래를 삭제했습니다.");
   });
 }
 init();
