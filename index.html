@@ -119,6 +119,9 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <p class="mut">장부는 이 브라우저에 저장돼요. 저장소를 지정하면 어느 기기에서든 불러올 수 있어요. 비공개 저장소를 쓰고, 토큰은 그 저장소의 Contents 읽기·쓰기 권한만 주세요. 토큰은 이 브라우저에만 보관돼요.</p>
 <div class="row"><input id="c-repo" placeholder="계정/저장소"><input id="c-branch" placeholder="main" style="width:90px"><input id="c-path" placeholder="data/ledger.csv"><input id="c-token" type="password" placeholder="토큰"></div>
 <div class="row"><button class="b" id="gsave">설정 저장</button><button class="b g" id="gpush">GitHub에 저장</button><button class="b g" id="gpull">GitHub에서 불러오기</button></div></div>
+<div class="card"><b>W 아이템</b>
+<p class="mut">W로 체크한 품목은 경매장 텍스트를 붙여넣을 때, 구매 거래의 단가에 1.1배를 곱해서 장부에 기록해요(판매 거래는 그대로). 순백의 주문서 10%와 이노센트 주문서 50%가 기본이에요. 붙여넣은 뒤 분석 결과에서 품목별·건별로 W를 켜고 끌 수 있어요. 이미 장부에 있는 거래는 바뀌지 않아요. 설정은 GitHub에 저장하면 다른 기기에도 적용돼요.</p>
+<div class="row" id="wlist"></div></div>
 <div class="card"><b>기초재고 지정</b>
 <p class="mut">기존 재고표(CSV)를 품목별 시작점으로 지정하면, 그때까지의 거래는 건너뛰고 이후 거래부터 HIFO로 계산해요. 장부 CSV를 먼저 가져온 뒤 지정하세요. 열 이름은 단가와 보정후잔여수량·잔여수량·수량 중 하나면 돼요.</p>
 <div class="row"><select id="bi"></select><input id="bf" type="file" accept=".csv"></div></div>
@@ -129,6 +132,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 const MANAGED=['대형 보스 명예의 훈장','주문의 흔적','코어 젬스톤','순백의 주문서 10%','이노센트 주문서 50%','어센틱심볼 : 카르시온 교환권','어센틱심볼 : 아르테리아 교환권','그랜드 어센틱심볼: 탈라하트 교환권','그랜드 어센틱심볼: 기어드락 교환권','어센틱심볼 : 도원경 교환권','유니온 명예의 훈장'];
 const HIDE=['그랜드 어센틱심볼: 기어드락 교환권','어센틱심볼 : 도원경 교환권'],SHOWN=MANAGED.filter(x=>!HIDE.includes(x));
 const CASH={'코스모 확성기':1500,'플래티넘 카르마의 가위':5900},OWN=[...MANAGED,...Object.keys(CASH)];
+const W_DEF=['순백의 주문서 10%','이노센트 주문서 50%'];
 const COLS=['ID','완료일','품목','구분','수량','단가','총금액','판매수수료','실수령매출','관리','자료원본','원본순번','수령일','메모'];
 const NUMC=['수량','단가','총금액','판매수수료','실수령매출'];
 const $=id=>document.getElementById(id),F=n=>Math.round(n).toLocaleString('ko-KR');
@@ -156,45 +160,65 @@ return R.filter(r=>r[0]&&r.length>=h.length-1).map(r=>{const o={};h.forEach((k,i
 function toCsv(){const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 return'\uFEFF'+[COLS.join(','),...S.rows.map(r=>COLS.map(c=>q(r[c])).join(','))].join('\n')}
 
+/* W 아이템: 구매 거래의 텍스트 가격에 1.1배 (분석 결과에서 품목별·건별로 켜고 끌 수 있음) */
+const isW=it=>(S.base.__W||W_DEF).includes(it);
+const wPrice=r=>r.w?Math.round(r.p0*1.1):r.p0;
 /* 붙여넣기 파서: "2억 9777만 7700" 같은 금액 표기를 숫자로 */
 const num=s=>{let t=0;for(const m of String(s||'').replace(/,/g,'').matchAll(/(\d+)\s*(조|억|만)?/g))t+=+m[1]*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t};
 function parse(text){
-const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];let skip=0;
+const L=text.split(/\r?\n/).map(s=>s.trim()),out=[];let skip=0,unk=0;
 const pv=j=>{j--;while(j>=0&&!L[j])j--;return j};
 for(let i=0;i<L.length;i++){
 const m=L[i].match(/^(구매완료|판매완료|판매종료)\s+(\d{4}-\d{2}-\d{2})$/);if(!m)continue;
 let k=i-1;while(k>=0&&i-k<16&&L[k]!=='개당')k--;
-if(k<0||L[k]!=='개당')continue;
-const a=pv(k),b=pv(a);if(a<0||b<0||!/^[\d,]+개$/.test(L[a]))continue;
+if(k<0||L[k]!=='개당'){if(m[1]!=='판매종료')unk++;continue}
+const a=pv(k),b=pv(a);if(a<0||b<0||!/^[\d,]+개$/.test(L[a])){if(m[1]!=='판매종료')unk++;continue}
 if(m[1]==='판매종료'){skip++;continue}
 const nz=[];for(let j=k+1;j<i;j++)if(L[j])nz.push(L[j]);
 out.push({완료일:m[2],품목:L[b],구분:m[1],수량:+L[a].replace(/[,개]/g,''),단가:num(nz[0]),총금액:num(nz[2]),
 수령일:/^\d{4}-\d{2}-\d{2}$/.test(L[i+2]||'')?L[i+2]:m[2]})}
-return{rows:out,skip}}
+return{rows:out,skip,unk}}
 
 /* 중복 판정: 같은 완료일·품목·구분·수량·단가의 발생 횟수를 장부와 비교 */
 const key=r=>[r.완료일,r.품목,r.구분,r.수량,r.단가].join('|');
-function analyze(){
-const{rows,skip}=parse($('paste').value);
+function dedupe(rows){
 const c=new Map();for(const r of S.rows){const k=key(r);c.set(k,(c.get(k)||0)+1)}
-const fresh=[],dup=[];
-for(const r of rows){const k=key(r),n=c.get(k)||0;if(n){c.set(k,n-1);dup.push(r)}else fresh.push(r)}
-S.pend=fresh;$('commit').disabled=!fresh.length;
-if(!rows.length){$('prev').innerHTML='<div class="card dn">거래를 찾지 못했어요. 경매장 거래 기록 화면 전체를 복사했는지 확인하세요.</div>';return}
-const g=new Map();for(const r of fresh){const k=r.품목+'|'+r.구분,o=g.get(k)||{m:r.품목,s:r.구분,n:0,q:0,t:0};o.n++;o.q+=r.수량;o.t+=r.총금액;g.set(k,o)}
-const warn=S.rows.length&&!dup.length?`<div class="card dn">장부와 겹치는 거래가 하나도 없어요. 장부의 마지막 거래일(${last()})과 이번 기록 사이에 빠진 거래가 없는지 확인하세요.</div>`:'';
-$('prev').innerHTML=`<div class="card">거래 ${rows.length}건 인식, 신규 ${fresh.length}건, 이미 있는 거래 ${dup.length}건, 회수(판매종료) ${skip}건 제외</div>${warn}`+
-(fresh.length?`<div class="wrap"><table><tr><th class="l">품목<th class="l">구분<th>건수<th>수량<th>총금액</tr>${[...g.values()].map(o=>`<tr><td class="l">${esc(o.m)}<td class="l">${o.s}<td>${o.n}<td>${F(o.q)}<td>${F(o.t)}</tr>`).join('')}</table></div>`:'')}
+const fresh=[],dup=[],kr=(r,p)=>key({...r,단가:p});
+for(const r of rows){const k=kr(r,wPrice(r)),n=c.get(k)||0;
+if(n){c.set(k,n-1);dup.push(r);continue}
+if(r.w){const k2=kr(r,r.p0),n2=c.get(k2)||0;if(n2){c.set(k2,n2-1);dup.push(r);continue}}
+fresh.push(r)}
+return{fresh,dup}}
+function analyze(){
+const txt=$('paste').value,P0=parse(txt),skip=P0.skip,unk=P0.unk;
+const rows=P0.rows.map(r=>({...r,p0:r.단가,w:r.구분==='구매완료'&&isW(r.품목)}));
+if(!rows.length){S.pend=null;S.pinfo=null;$('commit').disabled=true;
+const ls=txt.split(/\r?\n/),st=ls.filter(l=>/^(구매완료|판매완료|판매종료)\s+\d{4}-\d{2}-\d{2}$/.test(l.trim())).length,gd=ls.filter(l=>l.trim()==='개당').length;
+$('prev').innerHTML=`<div class="card dn">거래를 찾지 못했어요. 붙여넣은 ${F(ls.length)}줄에서 거래 상태 줄(구매완료·판매완료·판매종료) ${F(st)}개, '개당' ${F(gd)}개를 찾았어요.${ls.length<30?' 붙여넣은 내용이 너무 짧아요.':''} 경매장 거래 기록 화면 전체를 복사해서 붙여넣었는지 확인하세요.</div>`;return}
+const{fresh,dup}=dedupe(rows);
+S.pend=fresh;S.pinfo={n:rows.length,dup:dup.length,skip,unk};$('commit').disabled=!fresh.length;
+renderPrev()}
+function renderPrev(){
+const f=S.pend||[],I=S.pinfo;if(!I)return;
+const open=new Set([...document.querySelectorAll('#prev details[open]')].map(d=>d.dataset.d));
+const g=new Map();f.forEach((r,i)=>{const k=r.품목+'|'+r.구분,o=g.get(k)||{m:r.품목,s:r.구분,n:0,q:0,t:0,idx:[]};o.n++;o.q+=r.수량;o.t+=wPrice(r)*r.수량;o.idx.push(i);g.set(k,o)});
+const warn=S.rows.length&&!I.dup?`<div class="card dn">장부와 겹치는 거래가 하나도 없어요. 장부의 마지막 거래일(${last()})과 이번 기록 사이에 빠진 거래가 없는지 확인하세요.</div>`:'';
+const trs=[...g.values()].map(o=>{const buy=o.s==='구매완료',ws=o.idx.filter(i=>f[i].w).length;
+const wc=buy?`<label><input type="checkbox" data-g="${esc(o.m)}"${ws===o.n?' checked':''}${ws>0&&ws<o.n?' data-mix="1"':''}> W ×1.1</label> <span class="mut">${ws}/${o.n}건</span>`:'';
+const dt=buy?`<details data-d="${esc(o.m)}"${open.has(o.m)?' open':''}><summary class="mut">건별 보기</summary><div class="wrap" style="max-height:220px;overflow:auto"><table><tr><th class="l">W<th>수량<th>원문 단가<th>적용 단가</tr>${o.idx.map(i=>`<tr><td class="l"><input type="checkbox" data-r="${i}"${f[i].w?' checked':''}><td>${F(f[i].수량)}<td>${F(f[i].p0)}<td>${F(wPrice(f[i]))}</tr>`).join('')}</table></div></details>`:'';
+return`<tr><td class="l">${esc(o.m)}<td class="l">${o.s}<td>${o.n}<td>${F(o.q)}<td>${F(o.t)}<td class="l">${wc}${dt}</tr>`}).join('');
+$('prev').innerHTML=`<div class="card">거래 ${I.n}건 인식, 신규 ${f.length}건, 이미 있는 거래 ${I.dup}건, 회수(판매종료) ${I.skip}건 제외${I.unk?`, 개당 가격이 없는 거래(장비 등) ${I.unk}건은 인식하지 못해 제외`:''}</div>${warn}`+
+(f.length?`<div class="wrap"><table><tr><th class="l">품목<th class="l">구분<th>건수<th>수량<th>총금액<th class="l">W (구매 단가 ×1.1)</tr>${trs}</table></div>`:'');
+document.querySelectorAll('#prev [data-mix]').forEach(e=>e.indeterminate=true)}
 async function commit(){
 const f=S.pend;if(!f||!f.length)return;
 const d=new Date(),z=n=>String(n).padStart(2,'0'),st=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
-f.slice().reverse().forEach((r,i)=>{const sell=r.구분==='판매완료',fee=sell?Math.floor(r.총금액*.03):0;
-S.rows.push({ID:`MAPLE_${st}_N${String(i+1).padStart(4,'0')}`,완료일:r.완료일,품목:r.품목,구분:r.구분,수량:r.수량,단가:r.단가,총금액:r.총금액,
-판매수수료:fee,실수령매출:sell?r.총금액-fee:0,관리:OWN.includes(r.품목)?'관리':'비관리',자료원본:'웹 붙여넣기 '+st,원본순번:f.length-i,수령일:r.수령일,메모:'웹앱 신규'})});
-const n=f.length;S.pend=null;$('paste').value='';$('prev').innerHTML='';$('commit').disabled=true;
+f.slice().reverse().forEach((r,i)=>{const p=wPrice(r),t=p*r.수량,sell=r.구분==='판매완료',fee=sell?Math.floor(t*.03):0;
+S.rows.push({ID:`MAPLE_${st}_N${String(i+1).padStart(4,'0')}`,완료일:r.완료일,품목:r.품목,구분:r.구분,수량:r.수량,단가:p,총금액:t,
+판매수수료:fee,실수령매출:sell?t-fee:0,관리:OWN.includes(r.품목)?'관리':'비관리',자료원본:'웹 붙여넣기 '+st,원본순번:f.length-i,수령일:r.수령일,메모:r.w?'웹앱 신규 (W×1.1)':'웹앱 신규'})});
+const n=f.length;S.pend=null;S.pinfo=null;$('paste').value='';$('prev').innerHTML='';$('commit').disabled=true;
 await save();render();say(`${n}건을 장부에 추가했어요.`);
 if(cfg().token){try{await push();say(`${n}건을 추가하고 GitHub에도 저장했어요.`)}catch(e){say(`${n}건을 추가했지만 GitHub 저장에 실패했어요: ${e.message}`)}}}
-
 const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`};
 async function done(msg){await save();render();say(msg);
 if(cfg().token){try{await push();say(msg+' GitHub에도 저장했어요.')}catch(e){say(msg+' GitHub 저장에 실패했어요: '+e.message)}}}
@@ -445,13 +469,14 @@ let cum=0;
 $('bt').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>비중<th>누적 비중<th>평균 원가</tr>'+out.map((g,i)=>{cum+=g.q;
 const label=out.length===1?'전체':i===0?`${F(g.hi)} 미만`:`${F(g.lo)} 이상 ~ ${F(g.hi)} 미만`;
 return`<tr><td class="l">${label}<td>${F(g.q)}<td>${(g.q/r.qty*100).toFixed(2)}%<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(g.c/g.q)}</tr>`}).join('')}
+function wlist(){$('wlist').innerHTML=SHOWN.map(it=>`<label style="margin-right:14px"><input type="checkbox" data-w="${esc(it)}"${isW(it)?' checked':''}> ${esc(it)}</label>`).join('')}
 function led(){
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
 $('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
 rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
 function render(){
 $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
-const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-bnd')bnd(!$('bs').value);if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
+const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-set')wlist();if(on==='s-bnd')bnd(!$('bs').value);if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
 
 /* GitHub 저장·불러오기 */
 const gh=(p,o={})=>{const c=cfg();return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}?ref=${c.branch||'main'}`,
@@ -483,7 +508,7 @@ $('lf').onchange=led;
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv()],{type:'text/csv'}));a.download=`Maple_운영장부_${S.rows.length}건.csv`;a.click()};
 $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
 if(S.rows.length&&!confirm('현재 장부를 이 파일로 교체할까요? 기초재고 지정도 초기화돼요.'))return;
-S.rows=fromCsv(await f.text());S.base={};await save();render();say(`장부 ${F(S.rows.length)}건을 가져왔어요.`)};
+S.rows=fromCsv(await f.text());S.base=S.base.__W?{__W:S.base.__W}:{};await save();render();say(`장부 ${F(S.rows.length)}건을 가져왔어요.`)};
 $('audt').oninput=e=>{if(!e.target.classList.contains('ai'))return;const tr=e.target.closest('tr'),v=e.target.value,d=+v-(+tr.dataset.q);tr.querySelector('.df').textContent=v===''?'-':(d>0?'+':'')+F(d)};
 $('audt').onclick=async e=>{const tr=e.target.closest('tr'),c=e.target.classList;if(!tr||!tr.dataset.it)return;const it=tr.dataset.it;
 if(c.contains('ab')){const A=tr.querySelector('.ai').value;if(A==='')return say('실제 재고를 입력하세요.');await applyBase(it,+A,+tr.querySelector('.ac').value)}
@@ -493,6 +518,11 @@ $('rapply').onclick=()=>{if(!S.ravg)return say('적용할 판매 내역이 없�
 $('bitem').onchange=()=>bnd(true);
 $('bu').oninput=()=>{localStorage.setItem('bu:'+$('bitem').value,$('bu').value);bnd()};
 ['bs','be'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k,$(k).value);bnd()});
+$('wlist').onchange=async e=>{const it=e.target.dataset.w;if(!it)return;const w=new Set(S.base.__W||W_DEF);e.target.checked?w.add(it):w.delete(it);S.base.__W=[...w];await save();say(`${it}: W ${e.target.checked?'지정':'해제'} (이후 붙여넣는 거래부터 적용돼요)`)};
+$('prev').onchange=e=>{const t=e.target,d=t.dataset;if(!S.pend)return;
+if(d.g!==undefined)S.pend.forEach(r=>{if(r.구분==='구매완료'&&r.품목===d.g)r.w=t.checked});
+else if(d.r!==undefined)S.pend[+d.r].w=t.checked;else return;
+renderPrev()};
 $('mkgo').onclick=mktAnalyze;
 $('mkp').oninput=()=>localStorage.setItem('mkp',$('mkp').value);
 $('mkapply').onclick=()=>{if(!S.msug)return say('먼저 매물 목록을 붙여넣고 분석하세요.');const it=$('item').value;$('ps').value=S.msug;localStorage.setItem('ps:'+it,S.msug);inv();say(`목표 판매가를 ${F(S.msug)}(현재 매물 시세 기준)으로 설정했어요.`)};
