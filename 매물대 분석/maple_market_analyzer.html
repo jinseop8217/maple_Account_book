@@ -2,465 +2,126 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>메이플 경매장 매물대 분석기</title>
-
 <style>
-body {
-    font-family: Arial, sans-serif;
-    background: #f4f5f8;
-    padding: 20px;
-    color: #222;
-}
-.container {
-    max-width: 900px;
-    margin: auto;
-}
-.panel {
-    background: white;
-    padding: 20px;
-    margin-bottom: 20px;
-    border-radius: 12px;
-}
-textarea {
-    width: 100%;
-    height: 300px;
-    box-sizing: border-box;
-    padding: 12px;
-    font-size: 14px;
-}
-button {
-    background: #2864dc;
-    color: white;
-    border: none;
-    padding: 12px 25px;
-    border-radius: 7px;
-    cursor: pointer;
-    margin-top: 10px;
-}
-button:hover {
-    background: #1749b8;
-}
-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 15px;
-}
-th, td {
-    padding: 12px;
-    border-bottom: 1px solid #ddd;
-    text-align: right;
-}
-th:first-child, td:first-child {
-    text-align: left;
-}
-th {
-    background: #f0f2f7;
-}
-.stat {
-    background: #f0f3fa;
-    padding: 15px;
-    margin: 8px 0;
-    border-radius: 8px;
-}
-.stat strong {
-    font-size: 22px;
-    display: block;
-    margin-top: 5px;
-}
-.note {
-    color: #666;
-    font-size: 13px;
-}
-#error {
-    color: red;
-    margin-top: 10px;
-}
-@media(max-width:600px) {
-    body {
-        padding: 10px;
-    }
-    .panel {
-        padding: 12px;
-    }
-    th, td {
-        padding: 9px 5px;
-        font-size: 12px;
-    }
-}
+*{box-sizing:border-box}body{font:15px/1.6 system-ui,sans-serif;background:#f5f7fa;color:#202938;margin:0;padding:24px}main{max-width:1000px;margin:auto}section{background:white;border:1px solid #dce2ea;border-radius:12px;padding:20px;margin:16px 0}h1,h2{margin:0 0 12px}h2{font-size:20px}textarea,input{border:1px solid #bac5d3;border-radius:7px;padding:10px;font:inherit;width:100%}textarea{min-height:180px;resize:vertical}button{background:#2458a6;color:white;border:0;border-radius:7px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;margin:5px 5px 5px 0}button:disabled{opacity:.45;cursor:default}.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.controls label{flex:1;min-width:160px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px;border-bottom:1px solid #e4e8ef;text-align:right;white-space:nowrap}th{background:#f0f4fa}th:first-child,td:first-child{text-align:left}.scroll{overflow-x:auto}.muted{color:#596579;font-size:13px}.error{color:#b42318}.empty{color:#8590a0}.pager{margin-top:10px} [hidden]{display:none!important}
 </style>
 </head>
-
-<body>
-
-<div class="container">
-
-<h2>메이플 경매장 매물대 분석기</h2>
-<p>경매장 매물 텍스트를 복사해서 붙여넣으세요.</p>
-
-<div class="panel">
-
-<textarea id="source" placeholder="경매장 매물 텍스트 붙여넣기"></textarea>
-
-<br>
-
-<button onclick="analyze()">매물대 분석하기</button>
-
-<div id="error"></div>
-
+<body><main>
+<h1>메이플 경매장 매물대 분석기</h1>
+<section>
+<textarea id="source" placeholder="경매장 구매 검색 결과를 그대로 복사해 붙여넣으세요."></textarea>
+<button id="analyze">매물대 분석</button><span id="status" role="status"></span>
+</section>
+<div id="results" hidden>
+<section><h2>전체 매물 요약</h2><div id="summary"></div></section>
+<section><h2>동일 가격별 매물대 TOP 10</h2><div class="scroll" id="top"></div></section>
+<section><h2>자동 추천 구간별 매물대</h2><div id="auto"></div></section>
+<section>
+<h2>사용자 지정 구간별 매물대</h2>
+<div class="controls">
+<label>시작 가격 (메소)<input id="start" inputmode="numeric"></label>
+<label>분석 단위 (메소)<input id="step" inputmode="numeric"></label>
+<button id="customize">사용자 지정 분석</button><button id="reset">자동값으로 초기화</button>
 </div>
-
-<div id="result" style="display:none;">
-
-<div class="panel">
-
-<h3>전체 현황</h3>
-
-<div class="stat">
-분석 매물 건수
-<strong id="listingCount">0건</strong>
-</div>
-
-<div class="stat">
-총 아이템 수량
-<strong id="totalCount">0개</strong>
-</div>
-
-<div class="stat">
-가격대 종류
-<strong id="priceCount">0개</strong>
-</div>
-
-<p id="scope" class="note"></p>
-
-</div>
-
-<div class="panel">
-
-<h3>매물대 TOP 10</h3>
-
-<p class="note">
-동일한 개당 가격의 매물을 합산한 총 아이템 수량 기준
-</p>
-
-<table>
-<thead>
-<tr>
-<th>순위</th>
-<th>개당 가격</th>
-<th>총 아이템 수량</th>
-</tr>
-</thead>
-<tbody id="top10"></tbody>
-</table>
-
-</div>
-
-<div class="panel">
-
-<h3>구간별 매물대</h3>
-
-<p id="intervalInfo" class="note"></p>
-
-<table>
-<thead>
-<tr>
-<th>가격 구간</th>
-<th>총 아이템 수량</th>
-<th>누적 비율</th>
-</tr>
-</thead>
-<tbody id="priceTable"></tbody>
-</table>
-
-</div>
-
-</div>
-</div>
-
+<p class="muted">예: 시작 가격 1,650,000 / 분석 단위 20,000 → 165만~167만 미만, 167만~169만 미만. 시작 가격 미만은 별도 표시하며 비중은 전체 매물 수량 기준입니다.</p>
+<div id="custom"></div>
+</section></div>
+</main>
 <script>
-
-// 숫자 표시
-function formatNumber(num) {
-    return Math.round(num).toLocaleString("ko-KR");
+'use strict';
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('ko-KR');
+const pct = (n,total) => (100*n/total).toFixed(2)+'%';
+let market = null;
+function parsePrice(s){
+  let total=0;
+  for(const m of s.replace(/,/g,'').matchAll(/(\d+)\s*(억|만)?/g)){
+    total+=Number(m[1])*(m[2]==='억'?100000000:m[2]==='만'?10000:1);
+  }
+  return total;
 }
-
-// 한글 메소 가격 변환
-function parsePrice(text) {
-
-    let remaining = text.replace(/,/g, "").trim();
-
-    let total = 0;
-
-    // 억 단위 계산
-    const eokMatches = [...remaining.matchAll(/(\d+(?:\.\d+)?)\s*억/g)];
-
-    eokMatches.forEach(match => {
-        total += Number(match[1]) * 100000000;
-    });
-
-    remaining = remaining.replace(/\d+(?:\.\d+)?\s*억/g, "");
-
-    // 만 단위 계산
-    const manMatches = [...remaining.matchAll(/(\d+(?:\.\d+)?)\s*만/g)];
-
-    manMatches.forEach(match => {
-        total += Number(match[1]) * 10000;
-    });
-
-    remaining = remaining.replace(/\d+(?:\.\d+)?\s*만/g, "");
-
-    // 단위가 없는 나머지 숫자
-    const restNumbers = remaining.match(/\d+(?:\.\d+)?/g);
-
-    if (restNumbers) {
-        restNumbers.forEach(number => {
-            total += Number(number);
-        });
-    }
-
-    return Math.round(total);
+function extractListings(text){
+  const rows=[];
+  const pattern=/(\d[\d,]*)\s*개(?!당)(?:(?!\d[\d,]*\s*개(?!당))[\s\S]){0,180}?개당\s*([\d,]+(?:\s*(?:억|만)(?:\s*[\d,]+)?)*)\s*메소/g;
+  for(const m of text.matchAll(pattern)){
+    const quantity=Number(m[1].replace(/,/g,''));
+    const price=parsePrice(m[2]);
+    if(Number.isSafeInteger(price)&&price>0&&Number.isSafeInteger(quantity)&&quantity>0)rows.push({price,quantity});
+  }
+  return rows;
 }
-
-// 매물 추출
-function extractListings(text) {
-
-    const normalizedText = text
-        .replace(/\r\n/g, "\n")
-        .replace(/\r/g, "\n");
-
-    // 수량은 쉼표 유무 모두 허용
-    // 가격은 일반 숫자, 만, 억 단위 모두 허용
-    // 줄바꿈도 허용
-    const regex =
-        /(\d[\d,]*)\s*개[\s\S]{0,120}?개당\s*([\d,\s억만.]+?)\s*메소/g;
-
-    const listings = [];
-
-    let match;
-
-    while ((match = regex.exec(normalizedText)) !== null) {
-
-        const quantity = Number(
-            match[1].replace(/,/g, "")
-        );
-
-        const price = parsePrice(match[2]);
-
-        if (
-            Number.isSafeInteger(quantity) &&
-            quantity > 0 &&
-            Number.isSafeInteger(price) &&
-            price > 0
-        ) {
-            listings.push({
-                quantity: quantity,
-                price: price
-            });
-        }
-    }
-
-    return listings;
+function aggregate(rows){
+  const byPrice=new Map();
+  for(const {price,quantity} of rows)byPrice.set(price,(byPrice.get(price)||0)+quantity);
+  const prices=[...byPrice].sort((a,b)=>a[0]-b[0]);
+  return {prices,min:prices[0][0],max:prices.at(-1)[0],total:prices.reduce((s,p)=>s+p[1],0)};
 }
-
-// 구간 단위 자동 결정
-function getInterval(minPrice) {
-
-    if (minPrice <= 100000) {
-        return 10000;
-    }
-
-    if (minPrice <= 1500000) {
-        return 50000;
-    }
-
-    return 100000;
+function getInterval(min){return min<=100000?10000:min<=1500000?50000:100000;}
+function buildBins(data,start,step){
+  const bins=new Map();let below=0;
+  for(const [price,quantity] of data.prices){
+    if(price<start){below+=quantity;continue;}
+    const i=Math.floor((price-start)/step);
+    bins.set(i,(bins.get(i)||0)+quantity);
+  }
+  const count=Math.max(10,Math.floor((data.max-start)/step)+1);
+  if(!Number.isSafeInteger(start+count*step))throw Error('가격 구간이 너무 큽니다.');
+  return {bins,below,count};
 }
-
-// 분석 실행
-function analyze() {
-
-    const text = document.getElementById("source").value;
-
-    const error = document.getElementById("error");
-
-    error.textContent = "";
-
-    const listings = extractListings(text);
-
-    if (listings.length === 0) {
-
-        error.textContent =
-            "매물을 찾지 못했습니다. 경매장 텍스트 형식을 확인해주세요.";
-
-        document.getElementById("result").style.display = "none";
-
-        return;
+function renderBins(target,data,start,step){
+  const {bins,below,count}=buildBins(data,start,step);
+  const pageSize=100;let page=0;
+  const populated=[...bins].sort((a,b)=>a[0]-b[0]);
+  function render(){
+    const first=page*pageSize,end=Math.min(first+pageSize,count);
+    let cumulative=below;
+    for(const [i,q] of populated){if(i>=first)break;cumulative+=q;}
+    let html=`<p>시작가 <b>${fmt(start)}</b> 메소 · 분석 단위 <b>${fmt(step)}</b> 메소 · 총 ${fmt(count)}개 구간</p>`;
+    html+='<div class="scroll"><table><thead><tr><th>가격 구간 (메소)</th><th>수량</th><th>비중</th><th>누적 비중</th></tr></thead><tbody>';
+    if(page===0&&below>0)html+=`<tr><td>${fmt(start)} 미만</td><td>${fmt(below)}</td><td>${pct(below,data.total)}</td><td>${pct(below,data.total)}</td></tr>`;
+    for(let i=first;i<end;i++){
+      const low=start+i*step,high=low+step,q=bins.get(i)||0;cumulative+=q;
+      html+=`<tr class="${q?'':'empty'}"><td>${fmt(low)} ~ ${fmt(high-1)}</td><td>${fmt(q)}</td><td>${pct(q,data.total)}</td><td>${pct(cumulative,data.total)}</td></tr>`;
     }
-
-    const priceMap = new Map();
-
-    let totalQuantity = 0;
-
-    let minPrice = Infinity;
-    let maxPrice = 0;
-
-    // 동일 가격 매물 합산
-    listings.forEach(item => {
-
-        const current = priceMap.get(item.price) || 0;
-
-        priceMap.set(
-            item.price,
-            current + item.quantity
-        );
-
-        totalQuantity += item.quantity;
-
-        minPrice = Math.min(minPrice, item.price);
-
-        maxPrice = Math.max(maxPrice, item.price);
-
-    });
-
-    // TOP 10
-    const sortedPrices = [...priceMap.entries()]
-        .map(([price, quantity]) => ({
-            price,
-            quantity
-        }))
-        .sort((a, b) =>
-            b.quantity - a.quantity ||
-            a.price - b.price
-        );
-
-    const top10 = sortedPrices.slice(0, 10);
-
-    document.getElementById("top10").innerHTML =
-
-        top10.map((item, index) => `
-            <tr>
-                <td>${index + 1}위</td>
-                <td>${formatNumber(item.price)} 메소</td>
-                <td>${formatNumber(item.quantity)}개</td>
-            </tr>
-        `).join("");
-
-    // 구간별 매물대
-    const interval = getInterval(minPrice);
-
-    // 최저가가 포함된 구간부터 시작
-    const startPrice =
-        Math.floor(minPrice / interval) * interval;
-
-    // 최고가가 포함된 구간까지 표시
-    let endPrice =
-        Math.floor(maxPrice / interval) * interval;
-
-    // 최소 10개 구간 표시
-    endPrice = Math.max(
-        endPrice,
-        startPrice + interval * 9
-    );
-
-    const buckets = new Map();
-
-    // 모든 구간 생성
-    for (
-        let price = startPrice;
-        price <= endPrice;
-        price += interval
-    ) {
-        buckets.set(price, 0);
-    }
-
-    // 매물 수량 집계
-    listings.forEach(item => {
-
-        const lower =
-            Math.floor(item.price / interval) * interval;
-
-        buckets.set(
-            lower,
-            (buckets.get(lower) || 0) + item.quantity
-        );
-
-    });
-
-    // 누적 비율 계산
-    let cumulativeQuantity = 0;
-
-    const rows = [];
-
-    buckets.forEach((quantity, lower) => {
-
-        const upper = lower + interval;
-
-        cumulativeQuantity += quantity;
-
-        const percentage =
-            (cumulativeQuantity / totalQuantity * 100)
-            .toFixed(1);
-
-        rows.push(`
-            <tr>
-                <td>
-                    ${formatNumber(lower)} ~ ${formatNumber(upper)}
-                </td>
-                <td>${formatNumber(quantity)}개</td>
-                <td>${percentage}%</td>
-            </tr>
-        `);
-
-    });
-
-    rows.push(`
-        <tr>
-            <th>합계</th>
-            <th>${formatNumber(totalQuantity)}개</th>
-            <th>100%</th>
-        </tr>
-    `);
-
-    document.getElementById("priceTable").innerHTML =
-        rows.join("");
-
-    // 구간 정보
-    document.getElementById("intervalInfo").textContent =
-        "최저 매물가: " + formatNumber(minPrice) +
-        " 메소 / 구간 단위: " +
-        formatNumber(interval) + " 메소 / 총 " +
-        buckets.size + "개 구간";
-
-    // 전체 현황
-    document.getElementById("listingCount").textContent =
-        formatNumber(listings.length) + "건";
-
-    document.getElementById("totalCount").textContent =
-        formatNumber(totalQuantity) + "개";
-
-    document.getElementById("priceCount").textContent =
-        formatNumber(priceMap.size) + "개";
-
-    // 검색 결과 건수
-    const resultMatch =
-        text.match(/필터 검색 결과\s*([\d,]+)\s*건/);
-
-    document.getElementById("scope").textContent =
-
-        resultMatch
-        ? "검색 결과 전체 " + resultMatch[1] +
-          "건 중 현재 붙여넣은 텍스트에서 분석된 매물 " +
-          listings.length + "건"
-        : "현재 붙여넣은 텍스트에서 분석된 매물 " +
-          listings.length + "건";
-
-    document.getElementById("result").style.display =
-        "block";
-
+    html+='</tbody></table></div>';
+    if(count>pageSize)html+=`<div class="pager"><button data-prev ${page===0?'disabled':''}>이전</button><button data-next ${end===count?'disabled':''}>다음</button> ${fmt(page+1)} / ${fmt(Math.ceil(count/pageSize))} 페이지</div>`;
+    target.innerHTML=html;
+    target.querySelector('[data-prev]')?.addEventListener('click',()=>{page--;render();});
+    target.querySelector('[data-next]')?.addEventListener('click',()=>{page++;render();});
+  }
+  render();
 }
-
+function readInteger(id){
+  const s=$(id).value.replace(/,/g,'').trim();
+  return /^\d+$/.test(s)?Number(s):NaN;
+}
+function resetCustom(){
+  if(!market)return;
+  $('start').value=fmt(market.min);$('step').value=fmt(getInterval(market.min));
+  $('custom').innerHTML='<p class="muted">원하는 시작 가격과 분석 단위를 입력한 후 사용자 지정 분석을 누르세요.</p>';
+}
+function runAnalysis(){
+  market=null;$('results').hidden=true;
+  const rows=extractListings($('source').value);
+  if(!rows.length){$('status').className='error';$('status').textContent='매물을 찾지 못했습니다. 수량, 개당 가격, 메소가 포함된 검색 결과를 확인하세요.';return;}
+  market=aggregate(rows);
+  $('summary').innerHTML=`전체 수량 <b>${fmt(market.total)}개</b> · 최저가 <b>${fmt(market.min)}</b> · 최고가 <b>${fmt(market.max)}</b> 메소`;
+  const top=[...market.prices].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).slice(0,10);
+  $('top').innerHTML='<table><thead><tr><th>순위</th><th>개당 가격</th><th>수량</th><th>비중</th></tr></thead><tbody>'+top.map(([p,q],i)=>`<tr><td>${i+1}</td><td>${fmt(p)}</td><td>${fmt(q)}</td><td>${pct(q,market.total)}</td></tr>`).join('')+'</tbody></table>';
+  renderBins($('auto'),market,market.min,getInterval(market.min));resetCustom();
+  $('status').className='';$('status').textContent='분석 완료';$('results').hidden=false;
+}
+function runCustom(){
+  if(!market)return;
+  const start=readInteger('start'),step=readInteger('step');
+  if(!Number.isSafeInteger(start)||start<0||start>market.max||!Number.isSafeInteger(step)||step<=0){$('custom').innerHTML='<p class="error">시작 가격은 0 이상 최고 매물가 이하, 분석 단위는 1 이상의 정수로 입력하세요.</p>';return;}
+  try{renderBins($('custom'),market,start,step);}catch(e){$('custom').textContent=e.message;}
+}
+$('analyze').addEventListener('click',runAnalysis);
+$('customize').addEventListener('click',runCustom);
+$('reset').addEventListener('click',resetCustom);
 </script>
-
 </body>
 </html>
