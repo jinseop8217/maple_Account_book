@@ -100,6 +100,13 @@ h2{font-size:17px;margin:14px 0 8px}
 #picker #share{padding:0;background:none}
 #picker button:disabled{cursor:default;opacity:.65}
 @media(max-width:820px){.pairs{grid-template-columns:1fr}#picker{padding:9px}.pairs table{font-size:13px}.pairs .difficulty{margin:0;width:24%}.pairs .money{font-size:12px}#picker select{padding:4px 1px}}
+
+.payments{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px}
+#converted{display:block;padding:12px;background:var(--bg);border-radius:7px;font-weight:600}
+#recordSpend:disabled{opacity:.55;cursor:default}
+#spentMsg{color:var(--acc);overflow-wrap:anywhere}
+#spentTotals b,#netIncome b:not(.dn,.up){color:var(--ink)}
+@media(max-width:600px){.payments{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -109,6 +116,7 @@ h2{font-size:17px;margin:14px 0 8px}
 <button data-t="imp" class="on">가져오기</button>
 <button data-t="manual">직접 입력</button>
 <button data-t="boss">보스 수익</button>
+<button data-t="spend">지출</button>
 <button data-t="pnl">손익</button>
 <button data-t="inv">재고</button>
 </nav>
@@ -165,7 +173,32 @@ h2{font-size:17px;margin:14px 0 8px}
 <h2>전체 보스 수익 내역</h2>
 <div class="wrap"><table id="bossLog"></table></div>
 </section>
+<section id="spend">
+<div class="sum" id="spentTotals"></div>
+<form class="panel" id="spending">
+<h2>지출 기록</h2>
+<p class="mute">사용한 칸만 채워 주세요. 여러 수단을 함께 썼다면 한 건에 나눠 입력할 수 있어요. 장부에 등록한 매수 원가는 다시 입력하지 마세요.</p>
+<div class="fields">
+<label>사용처<input id="purpose" list="uses" placeholder="예) 큐브, 스타포스, 펫" required maxlength="100"></label>
+<datalist id="uses"></datalist>
+<div><label for="spentDay" style="display:inline">지출일</label> <label style="display:inline"><input type="checkbox" id="spentUnknown"> 날짜 모름</label><input type="date" id="spentDay" required max="9999-12-31"></div>
+</div>
+<div class="fields payments">
+<label>메소<input id="meso" placeholder="예) 1억 5000만" autocomplete="off"></label>
+<label>메이플포인트 (메포)<input id="mp" placeholder="예) 2,100" inputmode="numeric" autocomplete="off"></label>
+<label>캐시 (원)<input id="cash" placeholder="예) 2,000" inputmode="numeric" autocomplete="off"></label>
+</div>
+<p class="mute">1억 메소 = 2,100 메포 = 2,000원 · 1캐시 = 1원 기준</p>
+<output id="converted" aria-live="polite"></output>
+<button class="btn" id="recordSpend">지출 추가</button> <span role="status" id="spentMsg"></span>
+</form>
+<h2>지출 내역</h2>
+<div class="wrap"><table id="spentLog"></table></div>
+<p class="mute">환산액은 합산 후 표시할 때 반올림해요. 손익 탭에서 지출을 뺀 순수익을 볼 수 있어요.</p>
+</section>
+
 <section id="pnl">
+<div class="sum" id="netIncome"></div>
 <div class="sum" id="earnings"></div>
 <div class="sum" id="sum"></div>
 <label class="mute">판매 수수료 <input type="number" id="fee" min="0" max="100" step="0.1"> %</label>
@@ -203,7 +236,7 @@ h2{font-size:17px;margin:14px 0 8px}
 </main>
 <script>
 const K='chal_ledger_v1';
-let S={bosses:[],excluded:[],ledger:[],tracked:[],fee:3,seq:0,alias:{'미카엘의 새 안경':'미카엘라의 새 안경'}};
+let S={expenses:[],bosses:[],excluded:[],ledger:[],tracked:[],fee:3,seq:0,alias:{'미카엘의 새 안경':'미카엘라의 새 안경'}};
 try{const r=localStorage.getItem(K);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S));return true}catch(e){alert("저장 공간을 확인해 주세요. 변경을 저장하지 못했어요.");return false}};
 const $=id=>document.getElementById(id);
@@ -535,10 +568,63 @@ $('excludedList').onclick=e=>{
   if(!save())S.excluded=before;
   $('ignoreSale').checked=false;render();
 };
+const paymentKeys=['meso','mp','cash'];
+const fmtMoney=(n,digits=0)=>n.toLocaleString('ko-KR',{maximumFractionDigits:digits});
+const equivalent=m=>fmtMoney(m)+' 메소 · '+fmtMoney(m*21/1000000,2)+' 메포 · '+fmtMoney(m/50000,2)+'원';
+const inMeso=({meso,mp,cash})=>meso+cash*50000+mp*1000000/21;
+const validPayment=p=>paymentKeys.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)&&inMeso(p)>0&&inMeso(p)<=Number.MAX_SAFE_INTEGER;
+function previewSpend(){
+  $('spentDay').disabled=$('spentUnknown').checked;
+  const payment={};
+  for(const k of paymentKeys){
+    const raw=$(k).value.trim();
+    const valid=k==='meso'?/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)조\s*)?(?:(?:\d+|\d{1,3}(?:,\d{3})+)억\s*)?(?:(?:\d+|\d{1,3}(?:,\d{3})+)만\s*)?(?:\d+|\d{1,3}(?:,\d{3})+)?$/.test(raw):/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw);
+    payment[k]=!raw?0:valid?pkr(raw):NaN;
+  }
+  const ok=validPayment(payment);
+  $('recordSpend').disabled=!ok;
+  $('converted').textContent=ok?'합계 환산  '+equivalent(inMeso(payment)):'사용 금액을 양의 정수로 입력해 주세요.';
+  return ok?payment:null;
+}
+$('spentDay').value=todayKR();
+$('spending').oninput=()=>{$('spentMsg').textContent='';previewSpend()};
+$('spending').onsubmit=event=>{
+  event.preventDefault();
+  const p=previewSpend(),name=$('purpose').value.trim(),date=$('spentUnknown').checked?'':$('spentDay').value;
+  if(!p||!name||(!date&&!$('spentUnknown').checked)){$('spentMsg').textContent='사용처, 날짜와 금액을 확인해 주세요.';return}
+  if(S.expenses.some(x=>x.date===date&&x.name===name&&paymentKeys.every(k=>x[k]===p[k]))&&!confirm('같은 지출이 이미 있어요. 한 건 더 추가할까요?'))return;
+  S.expenses.push({...p,name,date});
+  if(!save()){S.expenses.pop();return}
+  for(const k of paymentKeys)$(k).value='';
+  $('purpose').value='';
+  $('spentMsg').textContent=name+' 지출을 기록했어요.';
+  render();
+};
+$('spentLog').onclick=event=>{
+  const i=event.target.dataset.expense;
+  if(i===undefined||!confirm('이 지출을 삭제할까요?'))return;
+  const [p]=S.expenses.splice(+i,1);
+  if(!save())S.expenses.splice(+i,0,p);
+  $('spentMsg').textContent='';render();
+};
+function drawSpending(gross){
+  previewSpend();
+  const totals={meso:0,mp:0,cash:0};
+  for(const p of S.expenses)for(const k of paymentKeys)totals[k]+=p[k];
+  const spent=inMeso(totals),net=gross-spent;
+  $('uses').innerHTML=options([...new Set(S.expenses.map(x=>x.name))]);
+  $('spentTotals').innerHTML=`<div class="mute">누적 지출 (환산)<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당</div><div class="mute">사용 메소<b>${fmtMoney(totals.meso)}</b></div><div class="mute">사용 메포<b>${fmtMoney(totals.mp)}</b></div><div class="mute">사용 캐시<b>${fmtMoney(totals.cash)}원</b></div>`;
+  $('spentLog').innerHTML='<tr><th>지출일</th><th>사용처</th><th class="n">메소</th><th class="n">메포</th><th class="n">캐시</th><th class="n">환산 메소</th><th class="n">환산 원화</th><th></th></tr>'+
+    (S.expenses.map((p,i)=>({p,i})).sort((a,b)=>b.p.date.localeCompare(a.p.date)||b.i-a.i).map(({p,i})=>
+    `<tr><td>${esc(p.date||'날짜 미상')}</td><td>${esc(p.name)}</td>${paymentKeys.map(k=>'<td class="n">'+(p[k]?fmtMoney(p[k]):'—')+'</td>').join('')}<td class="n">${fmtMoney(inMeso(p))}</td><td class="n">${fmtMoney(inMeso(p)/50000,2)}원</td><td><button class="x" aria-label="지출 삭제" data-expense="${i}">✕</button></td></tr>`).join('')||'<tr><td colspan="8" class="mute">아직 기록한 지출이 없어요.</td></tr>');
+  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b>${fmtMoney(net*21/1000000,2)} 메포 · ${fmtMoney(net/50000,2)}원 상당</div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당</div>`;
+}
+
 function render(){
   drawAl();$('fee').value=S.fee;const R=calc();
   drawBoss();
   const income=S.bosses.reduce((sum,b)=>sum+b.amount,0);
+  drawSpending(R.pl+income);
   $('earnings').innerHTML=`<div class="mute">총 수익 (경매장 + 보스)<b>${fk(R.pl+income)} 메소</b></div><div class="mute">보스 수익<b>${fk(income)} 메소</b></div>`;
   $('excludedList').innerHTML=[...new Set(S.excluded.map(al))].map(k=>`<div><span>${esc(k)} · 판매 ${(R.by[k]?.q||0).toLocaleString()}개</span><button class="x" data-restore="${esc(k)}">제외 해제</button></div>`).join('')||'<span class="mute">제외한 품목이 없어요.</span>';
   $('items').innerHTML=[...new Set([...S.ledger.map(e=>e.key),...S.excluded.map(al)])].sort().map(k=>`<option value="${esc(k)}"></option>`).join('');
@@ -575,7 +661,8 @@ $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjec
 $('imb').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);drafts.clear();
 if(!Array.isArray(data.ledger)||!Array.isArray(data.bosses??[])||!Array.isArray(data.excluded??[]))throw Error();
-S={...S,bosses:[],excluded:[],...data};migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
+if(data.expenses!==undefined&&(!Array.isArray(data.expenses)||!data.expenses.every(p=>typeof p.name==='string'&&typeof p.date==='string'&&validPayment(p))))throw Error();
+S={...S,expenses:[],bosses:[],excluded:[],...data};migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')});
 render();
