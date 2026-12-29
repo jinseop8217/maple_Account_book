@@ -135,15 +135,15 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <main>
 <h1>챌섭에서 얼마나 벌었을까?</h1>
 <nav>
-<button data-t="imp" class="on">가져오기</button>
+<button data-t="pnl" class="on">손익</button>
+<button data-t="imp">가져오기</button>
 <button data-t="manual">직접 입력</button>
 <button data-t="boss">보스 수익</button>
 <button data-t="spend">지출</button>
-<button data-t="pnl">손익</button>
 <button data-t="inv">재고</button>
 </nav>
 
-<section id="imp" class="on">
+<section id="imp">
 <p class="mute" style="margin:0 0 8px">장부 TXT 내용을 복사해 붙여넣으세요. 품목명 앞에 [W]가 있는 매수는 1.1배, 표시가 없는 매수는 1배로 계산해요. 판매종료(회수)는 제외해요.</p>
 <div style="margin:12px 0;padding:12px;border:1px solid #8998a866;border-radius:10px">
 <button type="button" class="btn" id="captureConnect">챌섭 캡처 폴더 연결</button>
@@ -227,7 +227,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <p class="mute">환산액은 합산 후 표시할 때 반올림해요. 손익 탭에서 지출을 뺀 순수익을 볼 수 있어요.</p>
 </section>
 
-<section id="pnl">
+<section id="pnl" class="on">
 <div class="sum" id="netIncome"></div>
 <div class="sum" id="earnings"></div>
 <div class="sum" id="sum"></div>
