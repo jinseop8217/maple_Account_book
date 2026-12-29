@@ -50,6 +50,10 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div class="row"><label>W 판별 <select id="wmode"><option value="auto">자동 감지</option><option value="tag">캡처본 [W] 표시만</option><option value="item">기존 품목 설정</option></select></label>
 <label class="b g">TXT 불러오기<input type="file" id="capture" accept=".txt,text/plain" hidden></label></div>
 <p class="mut">[W]가 한 줄이라도 있으면 표시된 구매만 1.1배로 계산해요. 표시가 전혀 없는 캡처본은 ‘캡처본 [W] 표시만’을 선택하세요.</p>
+<div style="margin:12px 0;padding:12px;border:1px solid #8998a866;border-radius:10px">
+<button type="button" class="b" id="captureConnect">본섭 캡처 폴더 연결</button>
+<button type="button" class="b g" id="captureStop">연결 해제</button>
+<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 본섭 장부 캡처본 폴더를 연결하면 최신 TXT부터 모든 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다.</div></div>
 <textarea id="paste" placeholder="경매장 원문 또는 장부 캡처본을 여기에 붙여넣으세요."></textarea>
 <div class="row"><button class="b" id="analyze">분석</button><button class="b g" id="commit" disabled>장부에 추가</button></div>
 <div id="prev"></div>
@@ -686,5 +690,130 @@ if(pi<0||qi===undefined)return say('단가와 수량 열을 찾지 못했어요.
 const lots=R.map(r=>({p:+r[pi],q:+r[qi]})).filter(l=>l.p>0&&l.q>0);
 S.base[$('bi').value]={n:S.rows.length,lots,asOf:last()};await save();
 say(`${$('bi').value}: ${F(lots.reduce((s,l)=>s+l.q,0))}개를 기초재고로 지정했어요. 이후 거래부터 계산해요.`)};
-(async()=>{S.rows=(await kv.get('rows'))||[];S.base=(await kv.get('base'))||{};render()})();
+/* Local capture import. Only the selected server folder is read. */
+const autoServer='본섭';
+function captureRows(text){
+ const blocks=text.trim().split(/\r?\n\s*\r?\n/);
+ const out=[];
+ for(const [i,block] of blocks.entries()){
+  const lines=block.trim().split(/\r?\n/).map(x=>x.trim());
+  const marked=lines[0]==='[W]';if(marked)lines.shift();
+  const [name,copy,...tail]=lines;
+  const fail=()=>{throw Error((i+1)+'번째 거래 형식을 확인하세요.')};
+  const status=tail.at(-3)?.match(/^(구매완료|판매완료|판매종료) (\d{4}-\d\d-\d\d)$/);
+  if(!status||!name||name!==copy||/[<>]/.test(name)||tail.at(-4)!=='메소'||!/^\d{4}-\d\d-\d\d$/.test(tail.at(-1)))fail();
+  const read=x=>{
+   if(!x||!/^([\d,]+조\s*)?([\d,]+억\s*)?([\d,]+만\s*)?[\d,]*$/.test(x))fail();
+   const n=num(x);if(!(Number.isSafeInteger(n)&&n>0))fail();return n;
+  };
+  const total=read(tail.at(-5)),fields=tail.slice(0,-5);
+  let qty=1,unit=total,opts='';
+  if(fields.includes('개당')){
+   if(fields.length!==4||fields[1]!=='개당'||fields[3]!=='메소'||!/^([\d,]+)개$/.test(fields[0]))fail();
+   qty=Number(fields[0].replace(/[,개]/g,''));unit=read(fields[2]);
+   if(!Number.isSafeInteger(qty)||qty*unit!==total)fail();
+  }else{
+   if(fields.some(x=>! /^(일반|레어|에픽|유니크|레전드리|\(\+\d+\)|\d+)$/.test(x)))fail();
+   opts=fields.join(' ');
+  }
+  if(status[1]==='판매종료')continue;
+  const type=status[1]==='구매완료'?'buy':'sell',date=status[2],w=type==='buy'&&marked;
+  const raw=name+(opts?' '+opts:'');
+  out.push({완료일:date,품목:name,구분:status[1],수량:qty,단가:unit,총금액:total,p0:unit,w,tagged:true,수령일:tail.at(-1)});
+ }
+ return out;
+}
+async function applyCapture(text,file){
+ const records=captureRows(text);
+  const stored=await kv.get('rows')||[];
+ if(JSON.stringify(stored)!==JSON.stringify(S.rows))throw Error('다른 탭의 변경이 있습니다. 새로고침하세요.');
+ const f=dedupe(records).fresh;
+ if(!f.length)return 0;
+ const st=file.split('.')[0].replaceAll('-',''),next=S.rows.slice();
+ f.slice().reverse().forEach((r,i)=>{
+  const p=wPrice(r),t=p*r.수량,sell=r.구분==='판매완료',fee=sell?Math.floor(t*.03):0;
+  next.push({ID:'MAPLE_'+st+'_AUTO'+String(i+1).padStart(4,'0'),완료일:r.완료일,품목:r.품목,구분:r.구분,수량:r.수량,단가:p,총금액:t,판매수수료:fee,실수령매출:sell?t-fee:0,관리:OWN.includes(r.품목)?'관리':'비관리',자료원본:file,원본순번:f.length-i,수령일:r.수령일,메모:r.w?'자동 추가 (W×1.1)':'자동 추가'});
+ });
+ const db=await idb;
+ await new Promise((ok,no)=>{
+  const tx=db.transaction('kv','readwrite'),store=tx.objectStore('kv');
+  const q=store.get('rows');
+  q.onsuccess=()=>{
+   if(JSON.stringify(q.result||[])!==JSON.stringify(stored)||JSON.stringify(S.rows)!==JSON.stringify(stored)){tx.abort();return}
+   store.put(stored,'beforeCapture');store.put(next,'rows');
+  };
+  tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('동시 변경으로 중단했습니다.'));
+ });
+ S.rows=next;return f.length;
+
+}
+async function startCaptureSync(){
+ const button=$('captureConnect'),stop=$('captureStop'),status=$('captureStatus');
+ const show=s=>status.textContent=s;
+ const db=await new Promise((ok,no)=>{
+  const q=indexedDB.open('maple-capture-folders',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('settings');
+  q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);
+ });
+ function config(value){
+  return new Promise((ok,no)=>{
+   const tx=db.transaction('settings',value===undefined?'readonly':'readwrite'),store=tx.objectStore('settings');
+   const q=value===undefined?store.get(autoServer):store.put(value,autoServer);
+   tx.oncomplete=()=>ok(q.result);tx.onabort=()=>no(tx.error);
+  });
+ }
+ let busy=false;
+ async function sync(){
+  if(busy||document.hidden)return;
+  busy=true;button.disabled=stop.disabled=true;
+  try{
+   const state=await config();
+   if(!state)return;
+   const {folder}=state;
+   if(await folder.queryPermission({mode:'read'})!=='granted'){show('폴더 읽기 권한이 필요합니다. 다시 연결하세요.');return}
+   if(S.pend||$('paste').value.trim()){show('수동 입력을 마치면 자동 추가를 계속합니다.');return}
+   const candidates=[];
+   for await(const f of folder.values()){
+    if(f.kind==='file'&&/^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_\d+)?\.장부\.txt$/.test(f.name)){
+     candidates.push(f);
+    }
+   }
+   const cmp=(a,b)=>a.localeCompare(b,'en',{numeric:true});
+   candidates.sort((a,b)=>cmp(a.name,b.name));
+   const list=state.last?candidates.filter(f=>cmp(f.name,state.last)>0):candidates.slice(-1);
+   if(!list.length){show(state.message||'연결됨 · 새 장부 TXT를 기다립니다.');return}
+   let count=0;
+   for(const entry of list){
+    const png=entry.name.replace(/\.장부\.txt$/,'.png');
+    try{await folder.getFileHandle(png)}catch(e){if(e.name==='NotFoundError')return;throw e}
+    const file=await entry.getFile();
+    if(!file.size||file.size>4000000)throw Error('파일 크기 확인 필요');
+    const text=await file.text();
+    if(S.pend||$('paste').value.trim())return;
+    count+=await applyCapture(text,entry.name);
+    state.last=entry.name;
+    state.message=entry.name+' · '+(count?count+'건 추가':'새 거래 없음');
+    await config(state);show(state.message);
+   }
+   if(count)render();
+  }catch(e){show('자동 추가 보류 · '+e.message)}
+  finally{busy=false;button.disabled=stop.disabled=false}
+ }
+ button.onclick=async()=>{
+  try{
+   const folder=await window.showDirectoryPicker({mode:'read',id:'maple-main'});
+   if(folder.name!=='메이플 '+autoServer+' 장부 캡처본')throw Error('메이플 '+autoServer+' 장부 캡처본 폴더를 선택하세요.');
+   const previous=await config();
+   await config(previous&&await previous.folder.isSameEntry(folder)?{...previous,folder}:{folder});
+   await sync();
+  }catch(e){if(e.name!=='AbortError')show(e.message)}
+ };
+ stop.onclick=async()=>{await config(null);show('연결 해제됨 · 기존 거래는 유지됩니다.')};
+ if(!window.showDirectoryPicker){show('폴더 연결을 지원하는 데스크톱 브라우저에서 열어주세요.');return}
+ document.addEventListener('visibilitychange',sync);
+ setInterval(sync,10000);
+ await sync();
+}
+
+(async()=>{S.rows=(await kv.get('rows'))||[];S.base=(await kv.get('base'))||{};render();startCaptureSync().catch(e=>$('captureStatus').textContent=e.message)})();
 </script></body></html>
