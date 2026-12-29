@@ -45,6 +45,22 @@ input[type=number]{width:64px;padding:4px;border:1px solid var(--line);border-ra
 #stockSum b{color:var(--ink)}
 @media(max-width:560px){.fields{grid-template-columns:1fr}nav button{padding:9px 1px;font-size:13px}#entry .btn{width:100%}}
 @media(prefers-color-scheme:dark){#entry{color-scheme:dark}}
+
+#stock .btn{padding:4px 10px;margin:0;font-size:14px}
+#sale{width:min(420px,94vw);background:var(--card);color:var(--ink);padding:20px;border:1px solid var(--line);border-radius:14px}
+#sale::backdrop{background:#101b1866}
+#sale h2{font-size:18px;margin:0 0 6px;overflow-wrap:anywhere}
+#sale p{font-size:14px;margin:6px 0 12px}
+#sale label{display:block;margin-top:10px}
+#sale input:not([type=checkbox]),#sale select{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:7px;width:100%}
+#sale .line{display:flex;gap:10px;align-items:center}
+#sale .line>*{min-width:0;white-space:nowrap;margin:0}
+#sale .line .btn{margin:0}
+#sale button:disabled{opacity:.5;cursor:default}
+#quote{display:block;background:var(--bg);padding:12px;border-radius:8px;margin:14px 0;line-height:1.8}
+#quote div{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#saleResult{color:var(--acc);overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){#sale{color-scheme:dark}}
 </style>
 </head>
 <body>
@@ -97,11 +113,24 @@ input[type=number]{width:64px;padding:4px;border:1px solid var(--line);border-ra
 <div class="wrap"><table id="led"></table></div>
 </section>
 
-<section id="inv"><div class="sum" id="stockSum"></div><div class="mute" id="missing"></div><div class="wrap"><table id="stock"></table></div>
+<section id="inv"><div class="sum" id="stockSum"></div><div class="mute" id="missing"></div><div id="saleResult" role="status"></div><div class="wrap"><table id="stock"></table></div>
 <button class="btn ghost" id="exp">백업 저장</button>
 <button class="btn ghost" id="imb">백업 불러오기</button>
 <input type="file" id="file" accept=".json" hidden>
 </section>
+<dialog id="sale" aria-labelledby="saleTitle">
+<form id="saleForm">
+<h2 id="saleTitle">원가 판매</h2>
+<p id="available"></p>
+<label for="saleQty">판매 수량</label>
+<div class="line"><input id="saleQty" type="number" min="1" required><button class="btn ghost" type="button" id="sellAll">전량</button></div>
+<label for="saleDay">판매일</label>
+<div class="line"><input type="date" required id="saleDay" max="9999-12-31"><label><input type="checkbox" id="noDay"> 날짜 모름</label></div>
+<output id="quote" aria-live="polite"></output>
+<p class="mute">높은 원가부터 차감해요. 수수료를 뺀 뒤 원가를 회수할 수 있는 최소 정수 단가로 계산해요. 실제로 판매한 뒤 장부에 기록하세요.</p>
+<div class="line"><button type="button" class="btn ghost" id="cancelSale">취소</button><button class="btn" id="recordSale">판매 내역 기록</button></div>
+</form>
+</dialog>
 </main>
 <script>
 const K='chal_ledger_v1';
@@ -164,7 +193,7 @@ function manualValues(){
   const type=$('side').value,qty=Number($('count').value),price=$('unit').value.trim();
   const valid=/^(?=.+)(?:(?:\d{1,3}(?:,\d{3})+|\d+)조\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)억\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)만\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+))?$/.test(price);
   const unit=valid?pkr(price):0,total=qty*unit,w=type==='buy'&&$('useW').checked;
-  const amount=type==='buy'?Math.round(total*(w?1.1:1)):Math.floor(total*(1-S.fee/100));
+  const amount=type==='buy'?Math.round(total*(w?1.1:1)):netSale(total);
   const ok=unit>0&&qty>0&&[qty,unit,total,amount].every(Number.isSafeInteger);
   return {type,qty,total,w,amount,ok};
 }
@@ -190,17 +219,78 @@ $('entry').onsubmit=event=>{
   $('unit').value='';$('count').value='1';render();
   $('result').textContent=key+' '+qty.toLocaleString()+'개 '+(type==='buy'?'매수':'매도')+' 내역을 추가했어요.';
 };
-function calc(){
-  const E=[...S.ledger].sort((a,b)=>orderDate(a)<orderDate(b)?-1:orderDate(a)>orderDate(b)?1:(a.type===b.type?a.seq-b.seq:a.type==='buy'?-1:1));
+const netSale=total=>Math.floor(total*(1-S.fee/100));
+function calc(entries=S.ledger){
+  const E=[...entries].sort((a,b)=>orderDate(a)<orderDate(b)?-1:orderDate(a)>orderDate(b)?1:(a.type===b.type?a.seq-b.seq:a.type==='buy'?-1:1));
   const lots=Object.create(null),rows=[],by=Object.create(null);let pl=0,sellNet=0,cost=0;
   for(const e of E){
     if(e.type==='buy'){const c=Math.round(e.total*(e.w?1.1:1));(lots[e.key]=lots[e.key]||[]).push({q:e.qty,u:c/e.qty});rows.push({e,c})}
-    else{const net=Math.floor(e.total*(1-S.fee/100));let need=e.qty,c=0;const L=(lots[e.key]=lots[e.key]||[]).sort((a,b)=>b.u-a.u);
+    else{const net=netSale(e.total);let need=e.qty,c=0;const L=(lots[e.key]=lots[e.key]||[]).sort((a,b)=>b.u-a.u);
       for(const l of L){if(!need)break;const t=Math.min(l.q,need);l.q-=t;need-=t;c+=t*l.u}
       c=Math.round(c);const b=by[e.key]=by[e.key]||{n:0,q:0,net:0,c:0};b.n++;b.q+=e.qty;b.net+=net;b.c+=c;pl+=net-c;sellNet+=net;cost+=c;rows.push({e,net,c,p:net-c,miss:need})}
   }
   return{rows,lots,by,pl,sellNet,cost};
 }
+let saleKey='';
+function openSale(key){
+  saleKey=key;
+  const stock=calc().lots[key].reduce((sum,l)=>sum+l.q,0);
+  $('saleTitle').textContent=key+' 원가 판매';
+  $('available').textContent='보유 '+stock.toLocaleString()+'개 · 판매 수수료 '+S.fee+'%';
+  $('saleQty').max=stock;
+  $('saleQty').value=stock;
+  const today=new Date();
+  $('saleDay').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  $('noDay').checked=false;
+  $('saleResult').textContent='';
+  updateSale();
+  $('sale').showModal();
+}
+function updateSale(){
+  const fail=msg=>{$('quote').textContent=msg;$('recordSale').disabled=true;return null};
+  $('saleDay').disabled=$('noDay').checked;
+  const qty=Number($('saleQty').value),date=$('noDay').checked?'':$('saleDay').value;
+  if(!Number.isSafeInteger(qty)||qty<1||qty>Number($('saleQty').max))return fail('보유 수량 안에서 1개 이상 입력해 주세요.');
+  if(!date&&!$('noDay').checked)return fail('판매일을 선택해 주세요.');
+  if(!(S.fee>=0&&S.fee<100))return fail('손익 탭에서 수수료를 0% 이상 100% 미만으로 설정해 주세요.');
+  const e={id:S.seq+1,seq:S.seq+1,type:'sell',key:saleKey,name:saleKey,raw:saleKey,opts:'',w:false,date,qty,total:0,atCost:true};
+  const entries=S.ledger.filter(x=>x.key===saleKey);
+  const result=calc([...entries,e]);
+  const row=result.rows.find(r=>r.e===e);
+  const left=result.lots[saleKey].reduce((sum,l)=>sum+l.q,0);
+  if(row.miss||left!==Number($('saleQty').max)-qty)return fail('이 날짜에는 재고가 부족하거나 이후 판매에 필요한 재고가 모자라요. 판매일을 확인해 주세요.');
+  const cost=row.c;
+  if(!Number.isSafeInteger(cost)||cost<=0)return fail('매수 원가를 확인해 주세요.');
+  let unit=Math.ceil(cost/qty/(1-S.fee/100));
+  if(!Number.isSafeInteger(unit*qty))return fail('판매 금액이 너무 커요. 수량을 줄여 주세요.');
+  if(netSale(unit*qty)<cost)unit++;
+  if(netSale((unit-1)*qty)>=cost)unit--;
+  e.total=unit*qty;
+  const net=netSale(e.total);
+  if(!Number.isSafeInteger(e.total)||net<cost)return fail('판매 금액이 너무 커요. 수량을 줄여 주세요.');
+  e.sig=[e.type,e.raw,qty,e.total,date].join('|');
+  const line=(label,n)=>'<div>'+label+'<b>'+n.toLocaleString()+' 메소</b></div>';
+  $('quote').innerHTML=line('판매 단가',unit)+line('총 판매가',e.total)+line('수수료',e.total-net)+line('실수령액',net)+line('판매 원가',cost)+line('예상 손익',net-cost);
+  $('recordSale').disabled=false;
+  return e;
+}
+$('stock').onclick=event=>{const b=event.target.closest('[data-sale]');if(b)openSale(b.dataset.sale)};
+$('saleForm').oninput=updateSale;
+$('sellAll').onclick=()=>{$('saleQty').value=$('saleQty').max;updateSale()};
+$('cancelSale').onclick=()=>$('sale').close();
+$('saleForm').onsubmit=event=>{
+  event.preventDefault();
+  const e=updateSale();
+  if(!e||!$('sale').open)return;
+  if(S.ledger.some(x=>x.sig===e.sig)&&!confirm('동일한 판매 기록이 있어요. 한 건 더 추가할까요?'))return;
+  S.ledger.push(e);S.seq=e.seq;
+  try{localStorage.setItem(K,JSON.stringify(S))}catch(err){
+    S.ledger.pop();S.seq--;$('quote').textContent='저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.';return;
+  }
+  if(cur){cur=null;$('grp').innerHTML='';$('msg').textContent='장부가 변경됐어요. 다시 분석해 주세요.'}
+  F='';$('sale').close();render();
+  $('saleResult').textContent=e.key+' '+e.qty.toLocaleString()+'개 원가 판매를 기록했어요. 실수령액 '+netSale(e.total).toLocaleString()+' 메소';
+};
 function drawAl(){$('alist').innerHTML=Object.entries(S.alias).map(([a,b])=>`<div class="mute">${esc(a)} → ${esc(b)} <button class="x" data-a="${esc(a)}">✕</button></div>`).join('')}
 $('aadd').onclick=()=>{const a=$('a1').value.trim(),b=$('a2').value.trim();if(!a||!b||a===b)return;S.alias[a]=b;migrate();save();$('a1').value=$('a2').value='';render()};
 function render(){
@@ -215,14 +305,14 @@ function render(){
   $('led').innerHTML='<tr><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">금액 (판매는 실수령)</th><th>W</th><th class="n">원가</th><th class="n">손익</th><th></th></tr>'+
   (R.rows.length?[...R.rows].filter(r=>!F||r.e.key===F).reverse().map(({e,c,net,p,miss})=>e.type==='buy'?
    `<tr><td>${esc(e.date||"날짜 미상")}</td><td>구매</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(e.total)}</td><td><input type="checkbox" data-w="${e.id}" ${e.w?'checked':''}></td><td class="n">${fk(c)}</td><td></td><td><button class="x" data-d="${e.id}">✕</button></td></tr>`:
-   `<tr><td>${esc(e.date||"날짜 미상")}</td><td>판매</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(net)}</td><td></td><td class="n">${fk(c)}${miss?` <span class="mute">(원가 없음 ${miss})</span>`:''}</td><td class="n ${cls(p)}">${fk(p)}</td><td><button class="x" data-d="${e.id}">✕</button></td></tr>`).join(''):
+   `<tr><td>${esc(e.date||"날짜 미상")}</td><td>${e.atCost?"원가 판매":"판매"}</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(net)}</td><td></td><td class="n">${fk(c)}${miss?` <span class="mute">(원가 없음 ${miss})</span>`:''}</td><td class="n ${cls(p)}">${fk(p)}</td><td><button class="x" data-d="${e.id}">✕</button></td></tr>`).join(''):
    '<tr><td colspan="10" class="mute">아직 기록이 없어요. 가져오기 탭에서 거래 기록을 붙여넣어 주세요.</td></tr>');
   const st=[];for(const k in R.lots){const q=R.lots[k].reduce((a,l)=>a+l.q,0),t=R.lots[k].reduce((a,l)=>a+l.q*l.u,0);if(q>0)st.push({k,q,t})}
   const quantity=st.reduce((sum,x)=>sum+x.q,0),value=Math.round(st.reduce((sum,x)=>sum+x.t,0));
   $('stockSum').innerHTML=`<div class="mute">보유 품목<b>${st.length.toLocaleString()}종</b></div><div class="mute">총 재고 수량<b>${quantity.toLocaleString()}개</b></div><div class="mute">총 재고 원가<b>${value.toLocaleString()} 메소</b></div>`;
   const missing=R.rows.filter(r=>r.miss);
   $('missing').textContent=missing.length?'매수 기록이 부족한 판매 '+missing.length+'건이 있어요. 재고가 실제와 다를 수 있으니 손익 탭에서 원가 없음 표시를 확인해 주세요.':'';
-  $('stock').innerHTML='<tr><th>품목</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th></tr>'+(st.length?st.map(x=>`<tr><td>${esc(x.k)}</td><td class="n">${x.q.toLocaleString()}</td><td class="n">${fk(x.t/x.q)}</td><td class="n">${fk(x.t)}</td></tr>`).join(''):'<tr><td colspan="4" class="mute">남은 재고가 없어요.</td></tr>');
+  $('stock').innerHTML='<tr><th>품목</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>판매</th></tr>'+(st.length?st.map(x=>`<tr><td>${esc(x.k)}</td><td class="n">${x.q.toLocaleString()}</td><td class="n">${fk(x.t/x.q)}</td><td class="n">${fk(x.t)}</td><td><button class="btn ghost" data-sale="${esc(x.k)}">원가 판매</button></td></tr>`).join(''):'<tr><td colspan="5" class="mute">남은 재고가 없어요.</td></tr>');
 }
 document.addEventListener('change',e=>{
   if(e.target.dataset.w){const x=S.ledger.find(v=>v.id==e.target.dataset.w);x.w=e.target.checked;save();render()}
