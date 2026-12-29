@@ -166,10 +166,8 @@ h2{font-size:17px;margin:14px 0 8px}
 <section id="boss">
 <div class="panel" id="picker">
 <div class="bar"><h2>보스 선택 <span id="countBoss"></span></h2><div><button id="last" class="btn ghost">지난주</button><button id="now" class="btn ghost">이번 주</button></div></div>
-<div class="fields">
+<div class="fields" style="grid-template-columns:1fr">
 <label>기록 날짜<input type="date" id="bossDate" required max="9999-12-31"></label>
-<label>캐릭터 (선택)<input id="character" list="characters" placeholder="캐릭터명" maxlength="40"></label>
-<datalist id="characters"></datalist>
 </div>
 <div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
 <div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 한도가 차면 새로 선택한 보스가 수익이 가장 낮은 기본 항목을 대체해요. 난이도를 다시 누르면 해제돼요.</div>
@@ -477,19 +475,18 @@ function fillDefaults(pending,saved){
   for(const b of candidates.slice(0,Math.max(0,12-selected.size)))pending.set(b.name,b);
 }
 function context(){
-  const date=$('bossDate').value,character=$('character').value.trim();
-  const start=weekStart(date),key=JSON.stringify([start,date.slice(0,7),character]);
+  const date=$('bossDate').value;
+  const start=weekStart(date),key=JSON.stringify([start,date.slice(0,7)]);
   const fresh=!drafts.has(key);
   if(fresh)drafts.set(key,new Map());
   const pending=drafts.get(key),saved=new Map();
   for(const b of S.bosses){
-    if(b.cycle!=='season'&&b.character!==character)continue;
     if(b.cycle==='month'?b.date.slice(0,7)===date.slice(0,7):weekStart(b.date)===start)saved.set(b.name,b);
   }
   if(fresh&&![...saved.values()].some(b=>b.cycle==='week'))fillDefaults(pending,saved);
   for(const n of saved.keys())pending.delete(n);
   const count=[...saved.keys(),...pending.keys()].filter(n=>cycleOf(n)==='week').length;
-  return {date,start,character,saved,pending,count};
+  return {date,start,saved,pending,count};
 }
 function priceFor(n,level){return (prices[n][level][$('priceList').value]||0)*10000}
 function maxParty(n,level){
@@ -553,7 +550,6 @@ for(const id of ['bossTables','special']){
 $('last').onclick=()=>{$('bossDate').value=shift(todayKR(),-7);drawBoss()};
 $('now').onclick=()=>{$('bossDate').value=todayKR();drawBoss()};
 $('bossDate').onchange=()=>{if(!$('bossDate').value)$('bossDate').value=todayKR();drawBoss()};
-$('character').oninput=()=>redraw();
 $('priceList').onchange=()=>{
   for(const draft of drafts.values())for(const b of draft.values())b.total=priceFor(b.name,b.level);
   redraw('선택한 가격표로 미저장 금액을 다시 계산했어요.');
@@ -565,9 +561,9 @@ $('defaults').onclick=()=>{
   fillDefaults(pending,saved);redraw();
 };
 $('repeat').onclick=()=>{
-  const {start,character,pending,saved}=context();
+  const {start,pending,saved}=context();
   let added=0;
-  const previous=S.bosses.filter(b=>b.character===character&&b.cycle==='week'&&weekStart(b.date)===shift(start,-7)&&weekly.includes(b.name)&&levels(b.name).includes(b.level)&&!saved.has(b.name));
+  const previous=S.bosses.filter(b=>b.cycle==='week'&&weekStart(b.date)===shift(start,-7)&&weekly.includes(b.name)&&levels(b.name).includes(b.level)&&!saved.has(b.name));
   if(previous.length)for(const [n,b] of pending)if(b.auto)pending.delete(n);
   for(const b of previous){
     if(pending.has(b.name)||context().count>=12)continue;
@@ -577,9 +573,9 @@ $('repeat').onclick=()=>{
 };
 $('commitBoss').onclick=()=>{
   if(!$('bossDate').reportValidity())return;
-  const {pending,date,character,count}=context();
+  const {pending,date,count}=context();
   if(!pending.size||count>12||[...pending.values()].some(b=>b.total<b.party))return;
-  const rows=[...pending.values()].map(({auto,...b})=>({...b,date,character,cycle:cycleOf(b.name),amount:Math.floor(b.total/b.party)}));
+  const rows=[...pending.values()].map(({auto,...b})=>({...b,date,cycle:cycleOf(b.name),amount:Math.floor(b.total/b.party)}));
   S.bosses.push(...rows);
   if(!save()){S.bosses.splice(-rows.length);return}
   pending.clear();render();$('bossResult').textContent=date+' · '+rows.length+'건 저장 완료';
@@ -588,14 +584,13 @@ function drawBoss(){
   redraw();
   const date=$('bossDate').value;
   if(!date)return;
-  $('characters').innerHTML=options([...new Set(S.bosses.map(x=>x.character).filter(Boolean))]);
   const card=(label,rows)=>`<div class="mute">${label}<b>${fk(rows.reduce((a,b)=>a+b.amount,0))}</b></div>`;
   const start=weekStart(date);
   $('bossSum').innerHTML=card(start+' 주간 보스',S.bosses.filter(b=>b.cycle==='week'&&weekStart(b.date)===start))+
     card(date.slice(0,7)+' 월간 보스',S.bosses.filter(b=>b.cycle==='month'&&b.date.startsWith(date.slice(0,7))))+card('선택 주 힐데',S.bosses.filter(b=>b.cycle==='season'&&weekStart(b.date)===start))+card('누적 보스 수익',S.bosses);
-  $('bossLog').innerHTML='<tr><th>날짜</th><th>구분</th><th>캐릭터</th><th>보스</th><th>인원</th><th class="n">내 수익 (메소)</th><th></th></tr>'+
+  $('bossLog').innerHTML='<tr><th>날짜</th><th>구분</th><th>보스</th><th>인원</th><th class="n">내 수익 (메소)</th><th></th></tr>'+
     (S.bosses.map((b,i)=>({b,i})).sort((x,y)=>y.b.date.localeCompare(x.b.date)||y.i-x.i).map(({b,i})=>
-    `<tr><td>${esc(b.date)}</td><td>${b.cycle==='month'?'월간':b.cycle==='season'?'시즌':'주간'}</td><td>${esc(b.character||'—')}</td><td>${esc(b.level)} ${esc(b.name)}</td><td>${esc(b.party)}명</td><td class="n">${esc(b.amount.toLocaleString())}</td><td><button class="x" data-boss="${i}" aria-label="수익 삭제">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mute">등록한 보스 수익이 없어요.</td></tr>');
+    `<tr><td>${esc(b.date)}</td><td>${b.cycle==='month'?'월간':b.cycle==='season'?'시즌':'주간'}</td><td>${esc(b.level)} ${esc(b.name)}</td><td>${esc(b.party)}명</td><td class="n">${esc(b.amount.toLocaleString())}</td><td><button class="x" data-boss="${i}" aria-label="수익 삭제">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="mute">등록한 보스 수익이 없어요.</td></tr>');
 }
 $('bossLog').onclick=event=>{
   const i=event.target.dataset.boss;
