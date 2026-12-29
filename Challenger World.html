@@ -126,6 +126,7 @@ h2{font-size:17px;margin:14px 0 8px}
 #manage .edit,#led .edit{font-weight:600}
 #manual .wrap{max-height:55vh}
 #manage th{position:sticky;top:0;background:var(--card)}
+#logSort{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px}
 </style>
 </head>
 <body>
@@ -185,6 +186,7 @@ h2{font-size:17px;margin:14px 0 8px}
 <div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
 <div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 12개를 선택한 상태에서 다른 보스를 추가하려면 선택한 난이도를 다시 눌러 하나를 먼저 해제해 주세요.</div>
 <div class="bar"><b>주간 보스 · 최대 12개</b><select id="priceList" aria-label="가격표"><option value="0">2026.10.22 · 메장부</option><option value="1">2026.06.18 · 정심심</option></select></div>
+<div class="mute">내 수익이 높은 순으로 표시해요. 회색 금액은 미선택 보스의 최고 난이도 예상 수익이며 합계에서 제외돼요.</div>
 <div id="bossTables" class="pairs"></div>
 <div id="special" class="pairs"></div>
 <div class="dock"><div><b id="share"></b><div id="bossResult" role="status"></div></div><button class="btn" id="commitBoss">선택 내역 저장</button></div>
@@ -192,7 +194,7 @@ h2{font-size:17px;margin:14px 0 8px}
 가격표 <a href="https://matsu1207.tistory.com/757">정심심</a> · <a href="https://maplebosscalc.com/guide/crystal-prices.html">메장부</a> · <a href="https://everymaple.com/boss">힐데 보상</a></small>
 </div>
 <div class="sum" id="bossSum"></div>
-<h2>전체 보스 수익 내역</h2>
+<div class="bar"><h2>전체 보스 수익 내역</h2><select id="logSort" aria-label="보스 수익 내역 정렬"><option value="income">수익 높은 순</option><option value="date">최신순</option></select></div>
 <div class="wrap"><table id="bossLog"></table></div>
 </section>
 <section id="spend">
@@ -576,16 +578,22 @@ function redraw(msg=''){
   const {date,start,saved,pending,count}=context();
   $('range').textContent=start+' ~ '+shift(start,6);
   $('countBoss').textContent='('+count+'/12)';
-  const table=names=>'<div class="wrap"><table><tr><th>보스</th><th>난이도</th><th>인원</th><th>내 수익</th></tr>'+names.map(n=>{
-    const locked=saved.has(n),b=saved.get(n)||pending.get(n),party=b?.party||partyDefaults.get(n)||1;
+  const bossRow=name=>{
+    const b=saved.get(name)||pending.get(name);
+    const party=b?.party||partyDefaults.get(name)||1;
+    const total=b?.total??Math.max(...levels(name).map(level=>priceFor(name,level)));
+    return {name,b,party,amount:Math.floor(total/party)};
+  };
+  const ranked=weekly.map(bossRow).sort((a,b)=>b.amount-a.amount);
+  const table=names=>'<div class="wrap"><table><tr><th>보스</th><th>난이도</th><th>인원</th><th>내 수익</th></tr>'+names.map(({name:n,b,party,amount})=>{
+    const locked=saved.has(n);
     const short={'가디언 엔젤 슬라임':'가엔슬','최초의 대적자':'대적자','찬란한 흉성':'흉성','검은 마법사':'검은 마법사'}[n]||n;
     const buttons=levels(n).map(l=>`<button class="difficulty" data-level="${l}" data-code="${code[l]}" title="${n} ${l}" aria-label="${n} ${l}" aria-pressed="${b?.level===l}" ${locked?'disabled':''}>${code[l]}</button>`).join('');
     const people=Array.from({length:maxParty(n,b?.level)},(_,i)=>`<option ${i+1===party?'selected':''}>${i+1}</option>`).join('');
-    const amount=b?Math.floor(b.total/party):0;
-    return `<tr data-name="${n}" class="${b?'picked':''}"><td title="${n}">${short}${locked?'<small>✓ '+esc(b.level)+' 저장됨</small>':b?.auto?'<small>기본</small>':''}</td><td>${buttons}</td><td><select aria-label="${n} 인원" ${locked||n==='힐데'?'disabled':''}>${people}</select></td><td>${b?`<button class="money" title="${amount.toLocaleString()} 메소" ${locked?'disabled':''}>${amount?fk(amount):'가격 입력'}</button>`:'0'}</td></tr>`;
+    return `<tr data-name="${n}" class="${b?'picked':''}"><td title="${n}">${short}${locked?'<small>✓ '+esc(b.level)+' 저장됨</small>':b?.auto?'<small>기본</small>':''}</td><td>${buttons}</td><td><select aria-label="${n} 인원" ${locked||n==='힐데'?'disabled':''}>${people}</select></td><td>${b?`<button class="money" title="${amount.toLocaleString()} 메소" ${locked?'disabled':''}>${amount?fk(amount):'가격 입력'}</button>`:`<span class="mute" title="미선택 예상 수익 ${amount.toLocaleString()} 메소">${fk(amount)}</span>`}</td></tr>`;
   }).join('')+'</table></div>';
-  $('bossTables').innerHTML=table(weekly.slice(0,10))+table(weekly.slice(10));
-  $('special').innerHTML='<div><h3>시즌 보스 · 주 1회, 12개 제외</h3>'+table(['힐데'])+'</div><div><h3>월간 보스 · '+date.slice(0,7)+', 12개 제외</h3>'+table(['검은 마법사'])+'</div>';
+  $('bossTables').innerHTML=table(ranked.slice(0,10))+table(ranked.slice(10));
+  $('special').innerHTML='<div><h3>시즌 보스 · 주 1회, 12개 제외</h3>'+table([bossRow('힐데')])+'</div><div><h3>월간 보스 · '+date.slice(0,7)+', 12개 제외</h3>'+table([bossRow('검은 마법사')])+'</div>';
   const sum=[...pending.values()].reduce((a,b)=>a+Math.floor(b.total/b.party),0);
   $('share').textContent='추가할 수익 '+pending.size+'건 · '+fk(sum)+' 메소';
   $('commitBoss').disabled=!pending.size||[...pending.values()].some(b=>b.total<b.party);
@@ -611,7 +619,7 @@ function chooseBoss(event){
       }
       pending.set(name,{name,level,party:Math.min(+row.querySelector('select').value,maxParty(name,level)),total:priceFor(name,level)});
     }
-  }else if(event.target.matches('select')){partyDefaults.set(name,+event.target.value);if(b){b.party=+event.target.value;b.auto=false}else return}
+  }else if(event.target.matches('select')){partyDefaults.set(name,+event.target.value);if(b){b.party=+event.target.value;b.auto=false}}
   else if(b&&event.target.matches('.money')){
     const v=prompt('파티 전체 금액을 메소로 입력하세요.',b.total);
     if(v===null)return;
@@ -667,9 +675,10 @@ function drawBoss(){
   $('bossSum').innerHTML=card(start+' 주간 보스',S.bosses.filter(b=>b.cycle==='week'&&weekStart(b.date)===start))+
     card(date.slice(0,7)+' 월간 보스',S.bosses.filter(b=>b.cycle==='month'&&b.date.startsWith(date.slice(0,7))))+card('선택 주 힐데',S.bosses.filter(b=>b.cycle==='season'&&weekStart(b.date)===start))+card('누적 보스 수익',S.bosses);
   $('bossLog').innerHTML='<tr><th>날짜</th><th>구분</th><th>보스</th><th>인원</th><th class="n">내 수익 (메소)</th><th></th></tr>'+
-    (S.bosses.map((b,i)=>({b,i})).sort((x,y)=>y.b.date.localeCompare(x.b.date)||y.i-x.i).map(({b,i})=>
+    (S.bosses.map((b,i)=>({b,i})).sort((x,y)=>($('logSort').value==='income'?y.b.amount-x.b.amount:0)||y.b.date.localeCompare(x.b.date)||y.i-x.i).map(({b,i})=>
     `<tr><td>${esc(b.date)}</td><td>${b.cycle==='month'?'월간':b.cycle==='season'?'시즌':'주간'}</td><td>${esc(b.level)} ${esc(b.name)}</td><td>${esc(b.party)}명</td><td class="n">${esc(b.amount.toLocaleString())}</td><td><button class="x" data-boss="${i}" aria-label="수익 삭제">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="mute">등록한 보스 수익이 없어요.</td></tr>');
 }
+$('logSort').onchange=drawBoss;
 $('bossLog').onclick=event=>{
   const i=event.target.dataset.boss;
   if(i!==undefined&&confirm('이 보스 수익을 삭제할까요?')){
