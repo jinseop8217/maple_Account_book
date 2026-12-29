@@ -191,13 +191,13 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 </div>
 <div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
 <div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 12개를 선택한 상태에서 다른 보스를 추가하려면 선택한 난이도를 다시 눌러 하나를 먼저 해제해 주세요.</div>
-<div class="bar"><b>주간 보스 · 최대 12개</b><select id="priceList" aria-label="가격표"><option value="0">2026.10.22 · 메장부</option><option value="1">2026.06.18 · 정심심</option></select></div>
+<div class="bar"><b>주간 보스 · 최대 12개</b></div>
 <div class="mute">주간 보스는 최저 난이도에서 내 몫이 높은 순으로 정렬해요. 회색은 최저 난이도 예상 수익이며, 합계에는 선택한 난이도의 수익만 반영해요.</div>
 <div id="bossTables" class="pairs"></div>
 <div id="special" class="pairs"></div>
 <div class="dock"><div><b id="share"></b><div id="bossResult" role="status"></div></div><button class="btn" id="commitBoss">선택 내역 저장</button></div>
 <small class="mute">X 익스트림 · H 하드 · C 카오스 · N 노말 · E 이지<br>저장한 보스는 잠겨요. 수정하려면 아래 내역에서 삭제 후 다시 선택하세요.
-가격표 <a href="https://matsu1207.tistory.com/757">정심심</a> · <a href="https://maplebosscalc.com/guide/crystal-prices.html">메장부</a> · <a href="https://everymaple.com/boss">힐데 보상</a></small>
+가격표 <a href="https://maplebosscalc.com/guide/crystal-prices.html">메장부</a> · <a href="https://everymaple.com/boss">힐데 보상</a></small>
 </div>
 <div class="sum" id="bossSum"></div>
 <div class="bar"><h2>전체 보스 수익 내역</h2><select id="logSort" aria-label="보스 수익 내역 정렬"><option value="income">수익 높은 순</option><option value="date">최신순</option></select></div>
@@ -557,28 +557,28 @@ $('saleForm').onsubmit=event=>{
 };
 function drawAl(){$('alist').innerHTML=Object.entries(S.alias).map(([a,b])=>`<div class="mute">${esc(a)} → ${esc(b)} <button class="x" data-a="${esc(a)}">✕</button></div>`).join('')}
 $('aadd').onclick=()=>{const a=$('a1').value.trim(),b=$('a2').value.trim();if(!a||!b||a===b)return;S.alias[a]=b;migrate();save();$('a1').value=$('a2').value='';render()};
-// 가격은 만 메소 단위. 각 난이도에 10월, 6월 가격 순으로 저장한다.
+// 2026.10.22 기준 결정석 가격 및 힐데 보상 (만 메소)
 const prices={
- '스우':{노말:[835,1670],하드:[4890,5150],익스트림:[54500,57400]},
- '데미안':{노말:[875,1750],하드:[4640,4890]},
- '가디언 엔젤 슬라임':{노말:[1270,2550],카오스:[7130,7510]},
- '루시드':{이지:[1490,2980],노말:[1780,3560],하드:[5970,6290]},
- '윌':{이지:[1610,3230],노말:[2050,4110],하드:[7320,7710]},
- '더스크':{노말:[2200,4400],카오스:[6630,6980]},
- '진 힐라':{노말:[6760,7120],하드:[10000,10600]},
- '듄켈':{노말:[2370,4750],하드:[8960,9440]},
- '세렌':{노말:[16700,23900],하드:[30200,35600],익스트림:[184000,283500]},
- '칼로스':{이지:[23800,28000],노말:[47900,50500],카오스:[123000,127300],익스트림:[410400,410400]},
- '카링':{이지:[32000,37700],노말:[59300,67800],하드:[156000,173900],익스트림:[484500,538700]},
- '최초의 대적자':{이지:[26100,30800],노말:[53200,56000],하드:[139000,143500],익스트림:[471200,471200]},
- '벨로나':{이지:[39600],노말:[82400],하드:[295000]},
- '찬란한 흉성':{노말:[57600,62500],하드:[267800,267800]},
- '림보':{노말:[99500,102600],하드:[238500,238500],익스트림:[750000]},
- '발드릭스':{노말:[132000,136800],하드:[307800,307800],익스트림:[960000]},
- '유피테르':{노말:[156000,161500],하드:[538700,484500]},
- '자쿰':{카오스:[404,808]},'매그너스':{하드:[428,856]},'파풀라투스':{카오스:[655,1310]},
- '피에르':{카오스:[408,817]},'반반':{카오스:[407,815]},'블러디퀸':{카오스:[407,814]},'벨룸':{카오스:[464,928]},
- '검은 마법사':{하드:[46500,66500],익스트림:[568000,874000]}
+ '스우':{노말:835,하드:4890,익스트림:54500},
+ '데미안':{노말:875,하드:4640},
+ '가디언 엔젤 슬라임':{노말:1270,카오스:7130},
+ '루시드':{이지:1490,노말:1780,하드:5970},
+ '윌':{이지:1610,노말:2050,하드:7320},
+ '더스크':{노말:2200,카오스:6630},
+ '진 힐라':{노말:6760,하드:10000},
+ '듄켈':{노말:2370,하드:8960},
+ '세렌':{노말:16700,하드:30200,익스트림:184000},
+ '칼로스':{이지:23800,노말:47900,카오스:123000,익스트림:410400},
+ '카링':{이지:32000,노말:59300,하드:156000,익스트림:484500},
+ '최초의 대적자':{이지:26100,노말:53200,하드:139000,익스트림:471200},
+ '벨로나':{이지:39600,노말:82400,하드:295000},
+ '찬란한 흉성':{노말:57600,하드:267800},
+ '림보':{노말:99500,하드:238500,익스트림:750000},
+ '발드릭스':{노말:132000,하드:307800,익스트림:960000},
+ '유피테르':{노말:156000,하드:538700},
+ '자쿰':{카오스:404},'매그너스':{하드:428},'파풀라투스':{카오스:655},
+ '피에르':{카오스:408},'반반':{카오스:407},'블러디퀸':{카오스:407},'벨룸':{카오스:464},
+ '검은 마법사':{하드:46500,익스트림:568000}
 };
 const options=names=>names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
 const weekStart=date=>{
@@ -586,7 +586,7 @@ const weekStart=date=>{
   d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+3)%7);
   return d.toISOString().slice(0,10);
 };
-prices['힐데']={노말:[20000,20000],하드:[45000,45000],익스트림:[75000,75000]};
+prices['힐데']={노말:20000,하드:45000,익스트림:75000};
 const weekly='카링 대적자 칼로스 세렌 진힐라 듄켈 더스크 가엔슬 윌 루시드 데미안 스우 파풀라투스 벨룸 블러디퀸 피에르 반반 매그너스 자쿰'.split(' ').map(n=>({'찬란한흉성':'찬란한 흉성','대적자':'최초의 대적자','진힐라':'진 힐라','가엔슬':'가디언 엔젤 슬라임'}[n]||n));
 const code={익스트림:'X',하드:'H',카오스:'C',노말:'N',이지:'E'};
 const cycleOf=n=>n==='힐데'?'season':n==='검은 마법사'?'month':'week';
@@ -621,7 +621,7 @@ function context(){
   const count=[...saved.keys(),...pending.keys()].filter(n=>cycleOf(n)==='week').length;
   return {date,start,saved,pending,count};
 }
-function priceFor(n,level){return (prices[n][level][$('priceList').value]||0)*10000}
+function priceFor(n,level){return (prices[n][level]||0)*10000}
 function maxParty(n,level){
   if(n==='힐데')return 1;
   if(n==='스우'&&level==='익스트림')return 2;
@@ -691,10 +691,6 @@ for(const id of ['bossTables','special']){
 $('last').onclick=()=>{$('bossDate').value=shift(todayKR(),-7);drawBoss()};
 $('now').onclick=()=>{$('bossDate').value=todayKR();drawBoss()};
 $('bossDate').onchange=()=>{if(!$('bossDate').value)$('bossDate').value=todayKR();drawBoss()};
-$('priceList').onchange=()=>{
-  for(const draft of drafts.values())for(const b of draft.values())b.total=priceFor(b.name,b.level);
-  redraw('선택한 가격표로 미저장 금액을 다시 계산했어요.');
-};
 $('clearBoss').onclick=()=>{context().pending.clear();redraw()};
 $('defaults').onclick=()=>{
   const {pending,saved}=context();
