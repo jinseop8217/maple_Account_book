@@ -171,8 +171,8 @@ h2{font-size:17px;margin:14px 0 8px}
 <label>캐릭터 (선택)<input id="character" list="characters" placeholder="캐릭터명" maxlength="40"></label>
 <datalist id="characters"></datalist>
 </div>
-<div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
-<div class="mute">난이도를 누르면 선택되고 한 번 더 누르면 해제돼요. 가격을 누르면 직접 수정할 수 있어요.</div>
+<div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
+<div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 한도가 차면 새로 선택한 보스가 수익이 가장 낮은 기본 항목을 대체해요. 난이도를 다시 누르면 해제돼요.</div>
 <div class="bar"><b>주간 보스 · 최대 12개</b><select id="priceList" aria-label="가격표"><option value="0">2026.10.22 · 메장부</option><option value="1">2026.06.18 · 정심심</option></select></div>
 <div id="bossTables" class="pairs"></div>
 <div id="special" class="pairs"></div>
@@ -456,22 +456,37 @@ const weekStart=date=>{
   return d.toISOString().slice(0,10);
 };
 prices['힐데']={노말:[20000,20000],하드:[45000,45000],익스트림:[75000,75000]};
-const weekly='유피테르 발드릭스 벨로나 림보 찬란한흉성 카링 대적자 칼로스 세렌 진힐라 듄켈 더스크 가엔슬 윌 루시드 데미안 스우 파풀라투스 벨룸 블러디퀸 피에르 반반 매그너스 자쿰'.split(' ').map(n=>({'찬란한흉성':'찬란한 흉성','대적자':'최초의 대적자','진힐라':'진 힐라','가엔슬':'가디언 엔젤 슬라임'}[n]||n));
+const weekly='카링 대적자 칼로스 세렌 진힐라 듄켈 더스크 가엔슬 윌 루시드 데미안 스우 파풀라투스 벨룸 블러디퀸 피에르 반반 매그너스 자쿰'.split(' ').map(n=>({'찬란한흉성':'찬란한 흉성','대적자':'최초의 대적자','진힐라':'진 힐라','가엔슬':'가디언 엔젤 슬라임'}[n]||n));
 const code={익스트림:'X',하드:'H',카오스:'C',노말:'N',이지:'E'};
 const cycleOf=n=>n==='힐데'?'season':n==='검은 마법사'?'month':'week';
 const shift=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
 const todayKR=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
 $('bossDate').value=todayKR();
 const drafts=new Map(), partyDefaults=new Map();
+function levels(n){
+  if(['카링','최초의 대적자','칼로스'].includes(n))return ['이지'];
+  if(n==='세렌')return ['하드','노말'];
+  return Object.keys(prices[n]).reverse();
+}
+function fillDefaults(pending,saved){
+  const selected=new Set([...saved.keys(),...pending.keys()].filter(n=>cycleOf(n)==='week'));
+  const candidates=weekly.slice(weekly.indexOf('진 힐라')).filter(n=>!selected.has(n)).map(name=>{
+    const level=prices[name]['하드']?'하드':'카오스';
+    return {name,level,party:1,total:priceFor(name,level),auto:true};
+  }).sort((a,b)=>b.total-a.total);
+  for(const b of candidates.slice(0,Math.max(0,12-selected.size)))pending.set(b.name,b);
+}
 function context(){
   const date=$('bossDate').value,character=$('character').value.trim();
   const start=weekStart(date),key=JSON.stringify([start,date.slice(0,7),character]);
-  if(!drafts.has(key))drafts.set(key,new Map());
+  const fresh=!drafts.has(key);
+  if(fresh)drafts.set(key,new Map());
   const pending=drafts.get(key),saved=new Map();
   for(const b of S.bosses){
     if(b.cycle!=='season'&&b.character!==character)continue;
     if(b.cycle==='month'?b.date.slice(0,7)===date.slice(0,7):weekStart(b.date)===start)saved.set(b.name,b);
   }
+  if(fresh&&![...saved.values()].some(b=>b.cycle==='week'))fillDefaults(pending,saved);
   for(const n of saved.keys())pending.delete(n);
   const count=[...saved.keys(),...pending.keys()].filter(n=>cycleOf(n)==='week').length;
   return {date,start,character,saved,pending,count};
@@ -490,12 +505,12 @@ function redraw(msg=''){
   const table=names=>'<div class="wrap"><table><tr><th>보스</th><th>난이도</th><th>인원</th><th>내 수익</th></tr>'+names.map(n=>{
     const locked=saved.has(n),b=saved.get(n)||pending.get(n),party=b?.party||partyDefaults.get(n)||1;
     const short={'가디언 엔젤 슬라임':'가엔슬','최초의 대적자':'대적자','찬란한 흉성':'흉성','검은 마법사':'검은 마법사'}[n]||n;
-    const buttons=Object.keys(prices[n]).reverse().map(l=>`<button class="difficulty" data-level="${l}" data-code="${code[l]}" title="${n} ${l}" aria-label="${n} ${l}" aria-pressed="${b?.level===l}" ${locked?'disabled':''}>${code[l]}</button>`).join('');
+    const buttons=levels(n).map(l=>`<button class="difficulty" data-level="${l}" data-code="${code[l]}" title="${n} ${l}" aria-label="${n} ${l}" aria-pressed="${b?.level===l}" ${locked?'disabled':''}>${code[l]}</button>`).join('');
     const people=Array.from({length:maxParty(n,b?.level)},(_,i)=>`<option ${i+1===party?'selected':''}>${i+1}</option>`).join('');
     const amount=b?Math.floor(b.total/party):0;
-    return `<tr data-name="${n}" class="${b?'picked':''}"><td title="${n}">${short}${locked?'<small>✓ 저장됨</small>':''}</td><td>${buttons}</td><td><select aria-label="${n} 인원" ${locked||n==='힐데'?'disabled':''}>${people}</select></td><td>${b?`<button class="money" title="${amount.toLocaleString()} 메소" ${locked?'disabled':''}>${amount?fk(amount):'가격 입력'}</button>`:'0'}</td></tr>`;
+    return `<tr data-name="${n}" class="${b?'picked':''}"><td title="${n}">${short}${locked?'<small>✓ '+esc(b.level)+' 저장됨</small>':b?.auto?'<small>기본</small>':''}</td><td>${buttons}</td><td><select aria-label="${n} 인원" ${locked||n==='힐데'?'disabled':''}>${people}</select></td><td>${b?`<button class="money" title="${amount.toLocaleString()} 메소" ${locked?'disabled':''}>${amount?fk(amount):'가격 입력'}</button>`:'0'}</td></tr>`;
   }).join('')+'</table></div>';
-  $('bossTables').innerHTML=table(weekly.slice(0,12))+table(weekly.slice(12));
+  $('bossTables').innerHTML=table(weekly.slice(0,10))+table(weekly.slice(10));
   $('special').innerHTML='<div><h3>시즌 보스 · 주 1회, 12개 제외</h3>'+table(['힐데'])+'</div><div><h3>월간 보스 · '+date.slice(0,7)+', 12개 제외</h3>'+table(['검은 마법사'])+'</div>';
   const sum=[...pending.values()].reduce((a,b)=>a+Math.floor(b.total/b.party),0);
   $('share').textContent='추가할 수익 '+pending.size+'건 · '+fk(sum)+' 메소';
@@ -508,21 +523,28 @@ function chooseBoss(event){
   const name=row.dataset.name,{saved,pending,count}=context();
   if(saved.has(name))return;
   const level=event.target.dataset.level,b=pending.get(name);
+  let notice='';
   if(level){
+    if(!levels(name).includes(level))return;
     if(b?.level===level)pending.delete(name);
     else{
-      if(!b&&cycleOf(name)==='week'&&count>=12)return redraw('주간 보스는 최대 12개예요. 다른 보스를 먼저 해제하세요.');
+      if(!b&&cycleOf(name)==='week'&&count>=12){
+        const lowest=[...pending.values()].filter(x=>x.auto).sort((a,b)=>a.total/a.party-b.total/b.party)[0];
+        if(!lowest)return redraw('주간 보스는 최대 12개예요. 다른 보스를 먼저 해제하세요.');
+        pending.delete(lowest.name);
+        notice=lowest.name+' 대신 '+name+' 선택';
+      }
       pending.set(name,{name,level,party:Math.min(+row.querySelector('select').value,maxParty(name,level)),total:priceFor(name,level)});
     }
-  }else if(event.target.matches('select')){partyDefaults.set(name,+event.target.value);if(b)b.party=+event.target.value;else return}
+  }else if(event.target.matches('select')){partyDefaults.set(name,+event.target.value);if(b){b.party=+event.target.value;b.auto=false}else return}
   else if(b&&event.target.matches('.money')){
     const v=prompt('파티 전체 금액을 메소로 입력하세요.',b.total);
     if(v===null)return;
     const total=Number(v.replaceAll(',',''));
     if(!Number.isSafeInteger(total)||total<b.party)return redraw('금액을 확인해 주세요.');
-    b.total=total;
+    b.total=total;b.auto=false;
   }else return;
-  redraw();
+  redraw(notice);
 }
 for(const id of ['bossTables','special']){
   $(id).onclick=e=>{if(e.target.matches('button'))chooseBoss(e)};
@@ -537,11 +559,18 @@ $('priceList').onchange=()=>{
   redraw('선택한 가격표로 미저장 금액을 다시 계산했어요.');
 };
 $('clearBoss').onclick=()=>{context().pending.clear();redraw()};
+$('defaults').onclick=()=>{
+  const {pending,saved}=context();
+  for(const [n,b] of pending)if(b.auto)pending.delete(n);
+  fillDefaults(pending,saved);redraw();
+};
 $('repeat').onclick=()=>{
-  const {start,character,pending,saved,count}=context();
+  const {start,character,pending,saved}=context();
   let added=0;
-  for(const b of S.bosses){
-    if(b.character!==character||b.cycle!=='week'||weekStart(b.date)!==shift(start,-7)||saved.has(b.name)||pending.has(b.name)||count+added>=12)continue;
+  const previous=S.bosses.filter(b=>b.character===character&&b.cycle==='week'&&weekStart(b.date)===shift(start,-7)&&weekly.includes(b.name)&&levels(b.name).includes(b.level)&&!saved.has(b.name));
+  if(previous.length)for(const [n,b] of pending)if(b.auto)pending.delete(n);
+  for(const b of previous){
+    if(pending.has(b.name)||context().count>=12)continue;
     pending.set(b.name,{name:b.name,level:b.level,party:b.party,total:priceFor(b.name,b.level)});added++;
   }
   redraw(added?added+'개를 복사했어요. 확인 후 저장하세요.':'복사할 이전 주 주간 보스가 없어요.');
@@ -550,7 +579,7 @@ $('commitBoss').onclick=()=>{
   if(!$('bossDate').reportValidity())return;
   const {pending,date,character,count}=context();
   if(!pending.size||count>12||[...pending.values()].some(b=>b.total<b.party))return;
-  const rows=[...pending.values()].map(b=>({...b,date,character,cycle:cycleOf(b.name),amount:Math.floor(b.total/b.party)}));
+  const rows=[...pending.values()].map(({auto,...b})=>({...b,date,character,cycle:cycleOf(b.name),amount:Math.floor(b.total/b.party)}));
   S.bosses.push(...rows);
   if(!save()){S.bosses.splice(-rows.length);return}
   pending.clear();render();$('bossResult').textContent=date+' · '+rows.length+'건 저장 완료';
