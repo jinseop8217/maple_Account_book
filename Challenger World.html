@@ -298,14 +298,23 @@ function parse(text){
 
 let cur=null,F='';
 $('go').onclick=()=>{
-  const {recs,ign}=parse($('ta').value);
-  if(!recs.length){$('msg').textContent='인식된 거래가 없어요. 거래 기록 전체를 복사했는지 확인해 주세요.';$('grp').innerHTML='';return}
-  const have={};S.ledger.forEach(e=>have[e.sig]=(have[e.sig]||0)+1);
-  const seen={},g=Object.create(null);
-  recs.forEach(r=>{seen[r.sig]=(seen[r.sig]||0)+1;r.isNew=seen[r.sig]>(have[r.sig]||0);
-    const x=g[r.key]||(g[r.key]={key:r.key,b:0,s:0,n:0,recs:[]});x[r.type==='buy'?'b':'s']++;if(r.isNew)x.n++;x.recs.push(r)});
-  cur=Object.values(g).sort((a,b)=>b.n-a.n);
-  $('msg').textContent=`거래 ${recs.length}건 인식 (판매종료 ${ign}건 제외)`;
+  const {recs}=parse($('ta').value);
+  cur=null;$('grp').innerHTML='';
+  if(!recs.length){$('msg').textContent='인식된 거래가 없어요. 거래 기록 전체를 복사했는지 확인해 주세요.';return}
+  const remaining=new Map(),groups=new Map();
+  for(const e of S.ledger)remaining.set(e.sig,(remaining.get(e.sig)||0)+1);
+  let fresh=0;
+  for(const r of recs){
+    const matched=remaining.get(r.sig)||0;
+    if(matched){remaining.set(r.sig,matched-1);continue}
+    if(!groups.has(r.key))groups.set(r.key,{key:r.key,b:0,s:0,n:0,recs:[]});
+    const group=groups.get(r.key);
+    group[r.type==='buy'?'b':'s']++;
+    group.recs.push(r);group.n++;fresh++;
+  }
+  if(!fresh){$('msg').textContent='새로 추가할 거래가 없어요.';return}
+  cur=[...groups.values()].sort((a,b)=>b.n-a.n);
+  $('msg').textContent=`새로 추가할 거래 ${fresh}건 · ${cur.length}개 품목`;
   drawGrp();
 };
 function drawGrp(){
@@ -317,7 +326,7 @@ function drawGrp(){
   $('add').onclick=()=>{
     let n=0;const keep=S.tracked.filter(k=>!cur.some(x=>x.key===k));S.tracked=keep;
     document.querySelectorAll('#grp input').forEach(c=>{if(!c.checked)return;const x=cur[+c.dataset.i];S.tracked.push(x.key);
-      x.recs.filter(r=>r.isNew).reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true});n++})});
+      x.recs.slice().reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true});n++})});
     save();cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${n}건을 장부에 추가했어요.`;render();
   };
 }
