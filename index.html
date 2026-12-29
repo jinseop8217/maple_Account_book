@@ -211,9 +211,9 @@ const open=new Set([...document.querySelectorAll('#prev details[open]')].map(d=>
 const g=new Map();f.forEach((r,i)=>{const k=r.품목+'|'+r.구분,o=g.get(k)||{m:r.품목,s:r.구분,n:0,q:0,t:0,idx:[]};o.n++;o.q+=r.수량;o.t+=wPrice(r)*r.수량;o.idx.push(i);g.set(k,o)});
 const warn=S.rows.length&&!I.dup?`<div class="card dn">장부와 겹치는 거래가 하나도 없어요. 장부의 마지막 거래일(${last()})과 이번 기록 사이에 빠진 거래가 없는지 확인하세요.</div>`:'';
 const trs=[...g.values()].map(o=>{const buy=o.s==='구매완료',ws=o.idx.filter(i=>f[i].w).length;
-const wc=buy?`<label><input type="checkbox" data-g="${esc(o.m)}"${ws===o.n?' checked':''}${ws>0&&ws<o.n?' data-mix="1"':''}> W ×1.1</label> <span class="mut">${ws}/${o.n}건</span>`:'';
-const dt=buy?`<details data-d="${esc(o.m)}"${open.has(o.m)?' open':''}><summary class="mut">건별 보기</summary><div class="wrap" style="max-height:220px;overflow:auto"><table><tr><th class="l">W<th>수량<th>원문 단가<th>적용 단가</tr>${o.idx.map(i=>`<tr><td class="l"><input type="checkbox" data-r="${i}"${f[i].w?' checked':''}><td>${F(f[i].수량)}<td>${F(f[i].p0)}<td>${F(wPrice(f[i]))}</tr>`).join('')}</table></div></details>`:'';
-return`<tr><td class="l">${esc(o.m)}<td class="l">${o.s}<td>${o.n}<td>${F(o.q)}<td>${F(o.t)}<td class="l">${wc}${dt}</tr>`}).join('');
+const wc=buy?`<label><input type="checkbox" data-g="${esc(o.m)}"${ws===o.n?' checked':''}${ws>0&&ws<o.n?' data-mix="1"':''}> W ×1.1</label> <span class="mut" data-w-count>${ws}/${o.n}건</span>`:'';
+const dt=buy?`<details data-d="${esc(o.m)}"${open.has(o.m)?' open':''}><summary class="mut">건별 보기</summary><div class="wrap" style="max-height:220px;overflow:auto"><table><tr><th class="l">W<th>수량<th>원문 단가<th>적용 단가</tr>${o.idx.map(i=>`<tr><td class="l"><input type="checkbox" data-r="${i}"${f[i].w?' checked':''}><td>${F(f[i].수량)}<td>${F(f[i].p0)}<td data-w-price>${F(wPrice(f[i]))}</tr>`).join('')}</table></div></details>`:'';
+return`<tr><td class="l">${esc(o.m)}<td class="l">${o.s}<td>${o.n}<td>${F(o.q)}<td data-w-total>${F(o.t)}<td class="l" data-w-group>${wc}${dt}</tr>`}).join('');
 $('prev').innerHTML=`<div class="card">거래 ${I.n}건 인식, 신규 ${f.length}건, 이미 있는 거래 ${I.dup}건, 회수(판매종료) ${I.skip}건 제외${I.unk?`, 개당 가격이 없는 거래(장비 등) ${I.unk}건은 인식하지 못해 제외`:''}</div>${warn}`+
 (f.length?`<div class="wrap"><table><tr><th class="l">품목<th class="l">구분<th>건수<th>수량<th>총금액<th class="l">W (구매 단가 ×1.1)</tr>${trs}</table></div>`:'');
 document.querySelectorAll('#prev [data-mix]').forEach(e=>e.indeterminate=true)}
@@ -619,10 +619,27 @@ $('bitem').onchange=()=>bnd(true);
 $('bu').oninput=()=>{localStorage.setItem('bu:'+$('bitem').value,$('bu').value);bnd()};
 ['bs','be'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k,$(k).value);bnd()});
 $('wlist').onchange=async e=>{const it=e.target.dataset.w;if(!it)return;const w=new Set(S.base.__W||W_DEF);e.target.checked?w.add(it):w.delete(it);S.base.__W=[...w];await save();say(`${it}: W ${e.target.checked?'지정':'해제'} (이후 붙여넣는 거래부터 적용돼요)`)};
-$('prev').onchange=e=>{const t=e.target,d=t.dataset;if(!S.pend)return;
-if(d.g!==undefined)S.pend.forEach(r=>{if(r.구분==='구매완료'&&r.품목===d.g)r.w=t.checked});
-else if(d.r!==undefined)S.pend[+d.r].w=t.checked;else return;
-renderPrev()};
+// 건별 목록과 스크롤, 키보드 포커스를 유지한 채 해당 품목만 갱신한다.
+$('prev').onchange=e=>{
+const t=e.target,group=t.closest('[data-w-group]');
+if(!S.pend||!group||!t.matches('input[data-g],input[data-r]'))return;
+const master=group.querySelector('[data-g]'),boxes=group.querySelectorAll('[data-r]');
+let count=0,total=0;
+for(const box of boxes){
+ const r=S.pend[+box.dataset.r];
+ if(t===master||t===box){
+  r.w=t.checked;
+  if(t===master)box.checked=r.w;
+  box.closest('tr').querySelector('[data-w-price]').textContent=F(wPrice(r));
+ }
+ if(r.w)count++;
+ total+=wPrice(r)*r.수량;
+}
+master.checked=count===boxes.length;
+master.indeterminate=count>0&&count<boxes.length;
+group.querySelector('[data-w-count]').textContent=`${count}/${boxes.length}건`;
+group.closest('tr').querySelector('[data-w-total]').textContent=F(total);
+};
 $('mkgo').onclick=mktAnalyze;
 $('mkp').oninput=()=>localStorage.setItem('mkp',$('mkp').value);
 $('mkapply').onclick=()=>{if(!S.msug)return say('먼저 매물 목록을 붙여넣고 분석하세요.');const it=$('item').value;$('ps').value=S.msug;localStorage.setItem('ps:'+it,S.msug);inv();say(`목표 판매가를 ${F(S.msug)}(현재 매물 시세 기준)으로 설정했어요.`)};
