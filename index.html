@@ -55,7 +55,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <section id="s-all">
 <div id="allsum"></div>
 <div class="wrap"><table id="allt"></table></div>
-<p class="mut">실제로 판매해서 번 실현손익이 큰 순서예요. 실현손익은 판매 대금에서 수수료 3%와 HIFO 원가를 뺀 값이고, 팔지 않은 재고의 예상 이익은 넣지 않아요. 별표(*)가 붙은 품목은 판매가 매수보다 많아서(재고 부족) 그 수량을 매수단가 평균으로 보정한 품목이에요. 관리하지 않는 품목(기어드락, 도원경)은 표와 총계에서 제외해요. 현금으로 산 품목은 판매 개수, 평균 매도금액(수수료 전 개당 판매가), 받은 메소 1억당 현금 원가(수수료 제외 수령 기준)로 보여줘요.</p>
+<p class="mut">이번 달 실현손익이 큰 순서예요. 월별 내역과 누적 손익은 장부에서 확인하세요. 실현손익은 판매 대금에서 수수료 3%와 HIFO 원가를 뺀 값이고, 팔지 않은 재고의 예상 이익은 넣지 않아요. 별표(*)가 붙은 품목은 판매가 매수보다 많아서(재고 부족) 그 수량을 매수단가 평균으로 보정한 품목이에요. 관리하지 않는 품목(기어드락, 도원경)은 표와 총계에서 제외해요. 현금으로 산 품목은 판매 개수, 평균 매도금액(수수료 전 개당 판매가), 받은 메소 1억당 현금 원가(수수료 제외 수령 기준)로 보여줘요.</p>
 </section>
 
 <section id="s-inv">
@@ -96,6 +96,12 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </section>
 
 <section id="s-led">
+<div class="card">
+<div class="row" style="justify-content:space-between;margin-top:0"><b>월별 실현손익</b><select id="profitItem" aria-label="월별 손익 품목"></select></div>
+<div id="profitTable" class="wrap" style="max-height:340px"></div>
+<p class="mut" style="margin-bottom:0">판매 완료일 기준 · 단위 메소 · 매월 1일에 새로 집계합니다. 이전 달 재고와 원가는 이어집니다. 현금 구매 품목과 숨김 품목은 제외합니다.</p>
+<small id="profitNote" class="mut"></small></div>
+<b>거래 내역</b>
 <div class="row"><select id="lf"></select>
 <button class="b g" id="exp">CSV 내보내기</button>
 <label class="b g" style="cursor:pointer">CSV 가져오기 (전체 교체)<input id="imp" type="file" accept=".csv" hidden></label>
@@ -250,23 +256,50 @@ $('mq').value='';$('mp').value='';
 await done(`${it} ${k} ${F(q)}개를 장부에 추가했어요.`)}
 
 /* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
-function hifo(item){
-const b=S.base[item],from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
+const currentMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());
+const monthLabel=k=>k.slice(0,4)+'년 '+Number(k.slice(5))+'월';
+const profitClass=v=>Math.round(v)>0?'up':Math.round(v)<0?'dn':'';
+const monthProfit=r=>r.months[currentMonth()]?.profit||0;
+const priorMonths=new WeakMap();
+function addMonth(months,date,profit,net=0,count=0){
+const key=date.slice(0,7);
+if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key))return;
+const m=months[key]??={profit:0,net:0,count:0};
+m.profit+=profit;m.net+=net;m.count+=count;
+}
+// 기존 실사에는 누계만 있으므로 실사 전 거래를 한 번 복원하고 차액은 기준월에 귀속한다.
+function historyMonths(item,b){
+if(!b||b.carry===undefined)return {};
+if(b.months)return b.months;
+const cached=priorMonths.get(b);
+if(cached?.rows===S.rows)return cached.months;
+const prior=hifo(item,null,b.n),diff=b.carry-prior.real;
+if(Math.abs(diff)>0.0001){
+ addMonth(prior.months,b.asOf,diff);
+ prior.months[b.asOf.slice(0,7)].adjusted=true;
+}
+priorMonths.set(b,{rows:S.rows,months:prior.months});
+return prior.months;
+}
+function hifo(item,b=S.base[item],end=S.rows.length){
+const months=structuredClone(historyMonths(item,b));
+const from=b?b.n:0,lots=new Map(b?b.lots.map(l=>[l.p,l.q]):[]);
 const keys=[...lots.keys()].sort((x,y)=>y-x);let buy=0,sell=0,real=b&&b.carry||0,tot=0,bq=0,bc=0;
 for(const[p,q]of lots){tot+=q;bq+=q;bc+=p*q}
-const idx=[];for(let i=from;i<S.rows.length;i++)if(S.rows[i].품목===item)idx.push(i);
+const idx=[];for(let i=from;i<end;i++)if(S.rows[i].품목===item)idx.push(i);
 idx.sort((x,y)=>{const a=S.rows[x],b=S.rows[y];return a.완료일<b.완료일?-1:a.완료일>b.완료일?1:a.구분===b.구분?x-y:a.구분==='구매완료'?-1:1});
 const bl=[],debts=[];let zd=b?b.asOf:(idx.length?S.rows[idx[0]].완료일:'');
 for(const i of idx){const r=S.rows[i];
 if(r.구분==='구매완료'){buy+=r.수량;bq+=r.수량;bc+=r.수량*r.단가;bl.push(r);
 /* 먼저 기록된 부족 판매가 있으면, 이 매수가 그 판매의 실제 원가가 된다 */
 let n=r.수량;
-while(n>0&&debts.length){const d=debts[0],t=Math.min(n,d.q),rv=d.rev*t/d.q;real+=rv-t*r.단가;d.rev-=rv;d.q-=t;n-=t;if(d.q===0)debts.shift()}
+while(n>0&&debts.length){const d=debts[0],t=Math.min(n,d.q),rv=d.rev*t/d.q;real+=rv-t*r.단가;addMonth(months,d.d,rv-t*r.단가);d.rev-=rv;d.q-=t;n-=t;if(d.q===0)debts.shift()}
 if(n>0){tot+=n;if(lots.has(r.단가))lots.set(r.단가,lots.get(r.단가)+n);else{lots.set(r.단가,n);keys.push(r.단가);keys.sort((x,y)=>y-x)}}}
 else{sell+=r.수량;let q=r.수량,cost=0;
 while(q>0&&keys.length){const p=keys[0],h=lots.get(p),t=Math.min(q,h);cost+=t*p;q-=t;tot-=t;if(t===h){lots.delete(p);keys.shift()}else lots.set(p,h-t)}
 const m=r.수량-q;
-real+=r.실수령매출*m/r.수량-cost;
+const gain=r.실수령매출*m/r.수량-cost;
+real+=gain;addMonth(months,r.완료일,gain,r.실수령매출,1);
 if(q>0)debts.push({q,rev:r.실수령매출*q/r.수량,zd,d:r.완료일});
 if(tot===0)zd=r.완료일}}
 /* 끝까지 메워지지 않은 부족분만: 재고가 0이던 날부터 장부 끝까지의 '매수단가' 평균으로 원가 보정 (판매단가는 쓰지 않음) */
@@ -274,9 +307,9 @@ const wc=new Map(),avgFrom=d=>{if(wc.has(d))return wc.get(d);let q=0,c=0;
 for(const r of bl)if(r.완료일>=d){q+=r.수량;c+=r.수량*r.단가}
 if(!q){q=bq;c=bc}const v=q?c/q:0;wc.set(d,v);return v};
 let short=0,sc=0,sf='',sa='';
-for(const d of debts){const e=avgFrom(d.zd);short+=d.q;sc+=d.q*e;real+=d.rev-d.q*e;if(!sf){sf=d.zd;sa=d.d}}
+for(const d of debts){const e=avgFrom(d.zd);short+=d.q;sc+=d.q*e;real+=d.rev-d.q*e;addMonth(months,d.d,d.rev-d.q*e);if(!sf){sf=d.zd;sa=d.d}}
 let qty=0,cost=0;for(const[p,q]of lots){qty+=q;cost+=p*q}
-return{lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,shortAt:sa,noBuy:short>0&&!bq,since:b&&b.carry===undefined?b.asOf:null}}
+return{months,lots:[...lots].sort((x,y)=>x[0]-y[0]),qty,cost,buy,sell,real,short,shortAvg:short?sc/short:0,shortFrom:sf,shortAt:sa,noBuy:short>0&&!bq,since:b&&b.carry===undefined?b.asOf:null}}
 const nice=x=>{const e=10**Math.floor(Math.log10(x)),n=x/e;return(n<1.5?1:n<3.5?2:n<7.5?5:10)*e};
 const card=(l,v,x='')=>`<div><small>${l}</small><b class="${x}">${v}</b></div>`;
 const fixedBand=avg=>avg<=5000;
@@ -286,7 +319,7 @@ const it=$('item').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,p10=Math.ceil(avg*1
 if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';$('pbe').checked=localStorage.getItem('be:'+it)==='1';for(const k of['ps','pb','sp'])$(k).value=localStorage.getItem(k+':'+it)||'';$('rn').value=localStorage.getItem('rn')||20;$('mkp').value=localStorage.getItem('mkp')||80;$('mkout').innerHTML='';S.msug=0}
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>최소 매도가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
-card(`실현손익 (${r.since?'기초재고 이후':'장부 전체'})`,M(r.real),cl(r.real))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
+card(monthLabel(currentMonth())+' 실현손익',M(monthProfit(r)),profitClass(monthProfit(r)))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
 plan(r,avg);sellcalc(r,avg);
 
 /* 매수원가 구간: 기본 10개 + 시세 괴리 체크 시 고가 방향 2배 폭 5개 추가 */
@@ -431,14 +464,14 @@ for(const r of S.rows)if(r.품목===it&&r.구분==='판매완료'){q+=r.수량;g
 if(!q)return'';
 return`<tr><td>-<td class="l">${esc(it)} <span class="mut">(현금 ${F(CASH[it])}원)</span><td>-<td>${F(q)}개 판매<td>개당 ${F(g/q)}<td>1억당 ${F(q*CASH[it]/n*1e8)}원</tr>`}
 function all(){
-const cl=n=>n<0?'dn':'up',rs=[];let tc=0,tr=0;
-for(const it of SHOWN){const r=hifo(it);if(r.qty||r.buy||r.sell)rs.push({it,r})}
-rs.sort((a,b)=>b.r.real-a.r.real);
-for(const x of rs)tr+=x.r.real;
-const body=rs.map(({it,r},k)=>{tc+=r.cost;
-return`<tr><td>${k+1}<td class="l">${esc(it)}${r.short?` <span class="mut" title="판매가 매수보다 ${F(r.short)}개 많아 매수단가 평균으로 보정했어요">*</span>`:''}<td class="${cl(r.real)}">${M(r.real)}<td>${F(r.qty)}<td>${F(r.qty?r.cost/r.qty:0)}<td>${M(r.cost)}</tr>`}).join('');
-$('allt').innerHTML='<tr><th>순위<th class="l">품목<th>실현손익<th>보유 수량<th>평균 매수가<th>총 재고원가</tr>'+body+(Object.keys(CASH).map(cashRow).join('')?'<tr><td colspan="6" class="l mut">현금으로 구매한 품목 (총계와 순위에는 넣지 않아요)</tr>'+Object.keys(CASH).map(cashRow).join(''):'');
-$('allsum').innerHTML=`<div class="stats sum"><div class="hero"><small>총 실현손익 (실제 판매 내역 기준)</small><b class="${cl(tr)}">${M(tr)}</b></div>`+card('총 재고원가',M(tc))+'</div>'}
+const cl=profitClass,rs=[];let tc=0,tr=0;
+for(const it of SHOWN){const r=hifo(it);if(r.qty||r.buy||r.sell||r.months[currentMonth()])rs.push({it,r,gain:monthProfit(r)})}
+rs.sort((a,b)=>b.gain-a.gain);
+for(const x of rs)tr+=x.gain;
+const body=rs.map(({it,r,gain},k)=>{tc+=r.cost;
+return`<tr><td>${k+1}<td class="l">${esc(it)}${r.short?` <span class="mut" title="판매가 매수보다 ${F(r.short)}개 많아 매수단가 평균으로 보정했어요">*</span>`:''}<td class="${cl(gain)}">${M(gain)}<td>${F(r.qty)}<td>${F(r.qty?r.cost/r.qty:0)}<td>${M(r.cost)}</tr>`}).join('');
+$('allt').innerHTML='<tr><th>순위<th class="l">품목<th>이번 달 실현손익<th>보유 수량<th>평균 매수가<th>총 재고원가</tr>'+body+(Object.keys(CASH).map(cashRow).join('')?'<tr><td colspan="6" class="l mut">현금으로 구매한 품목 (총계와 순위에는 넣지 않아요)</tr>'+Object.keys(CASH).map(cashRow).join(''):'');
+$('allsum').innerHTML=`<div class="stats sum"><div class="hero"><small>${monthLabel(currentMonth())} 실현손익</small><b class="${cl(tr)}">${M(tr)}</b></div>`+card('총 재고원가',M(tc))+'</div>'}
 const avgBuy=it=>{let q=0,c=0;for(const r of S.rows)if(r.품목===it&&r.구분==='구매완료'){q+=r.수량;c+=r.수량*r.단가}return q?c/q:0};
 function aud(){
 $('audt').innerHTML='<tr><th class="l">품목<th>계산상 재고<th>평균 매수가<th>실제 재고<th>차이<th>부족분 단가(선택)<th><th class="l">현재 기준일</tr>'+
@@ -451,7 +484,7 @@ else if(A>cur){const u=Math.round(uc>0?uc:cur?r.cost/cur:(r.shortAvg||avgBuy(it)
 if(!(u>0))return say('이 품목은 매수 기록이 없어서 부족분 단가를 직접 입력해야 해요.');
 m.set(u,(m.get(u)||0)+A-cur)}
 if(!confirm(`${it}\n계산상 재고 ${F(cur)}개 → 실제 재고 ${F(A)}개로 기준점을 설정할까요?\n이후 거래부터 이 재고에서 이어서 계산해요.`))return;
-S.base[it]={n:S.rows.length,lots:[...m].filter(l=>l[1]>0).map(l=>({p:l[0],q:l[1]})),asOf:last(),carry:r.real};
+S.base[it]={n:S.rows.length,lots:[...m].filter(l=>l[1]>0).map(l=>({p:l[0],q:l[1]})),asOf:last(),carry:r.real,months:r.months};
 await done(`${it}: 실제 재고 ${F(A)}개로 기준점을 설정했어요.`)}
 function bandCalc(lots,total,u,S0,E0){
 const bk=new Map();for(const[p,q]of lots){const k=Math.floor(p/u),o=bk.get(k)||{q:0,c:0};o.q+=q;o.c+=p*q;bk.set(k,o)}
@@ -478,7 +511,35 @@ $('bt').innerHTML='<tr><th class="l">매수원가 구간<th>수량<th>비중<th>
 const label=out.length===1?'전체':i===0?`${F(g.hi)} 미만`:`${F(g.lo)} 이상 ~ ${F(g.hi)} 미만`;
 return`<tr><td class="l">${label}<td>${F(g.q)}<td>${(g.q/r.qty*100).toFixed(2)}%<td>${(cum/r.qty*100).toFixed(2)}%<td>${F(g.c/g.q)}</tr>`}).join('')}
 function wlist(){$('wlist').innerHTML=SHOWN.map(it=>`<label style="margin-right:14px"><input type="checkbox" data-w="${esc(it)}"${isW(it)?' checked':''}> ${esc(it)}</label>`).join('')}
+function renderProfit(){
+const pick=$('profitItem').value,now=currentMonth(),totals={},notes=new Set();
+addMonth(totals,now,0);
+let cumulative=0;
+for(const it of pick?[pick]:SHOWN){
+ const r=hifo(it);cumulative+=r.real;
+ if(r.since)notes.add('기초재고를 지정한 품목은 지정 이후의 판매만 포함합니다.');
+ if(r.short)notes.add('매수 기록이 부족한 판매에는 추정 원가가 포함됩니다.');
+ for(const [month,m] of Object.entries(r.months)){
+  addMonth(totals,month,m.profit,m.net,m.count);
+  if(m.adjusted)notes.add(monthLabel(month)+'에 기존 실사 누계와 거래 재계산액의 차이를 반영했습니다.');
+ }
+}
+const first=Object.keys(totals).sort()[0];
+for(let y=+first.slice(0,4),m=+first.slice(5);y*12+m<+now.slice(0,4)*12+Number(now.slice(5));){
+ if(++m>12){y++;m=1}
+ addMonth(totals,y+'-'+String(m).padStart(2,'0'),0);
+}
+const money=n=>F(Math.round(n)||0);
+const profit=v=>`<b class="${profitClass(v)}">${v>=0.5?'+':''}${money(v)}</b>`;
+const rows=Object.keys(totals).sort().reverse().map(k=>{
+ const m=totals[k];
+ return `<tr><td class="l">${monthLabel(k)}${k===now?' · 이번 달':''}</td><td>${F(m.count)}</td><td>${money(m.net)}</td><td>${money(m.net-m.profit)}</td><td>${profit(m.profit)}</td></tr>`;
+});
+$('profitTable').innerHTML=`<table><thead style="position:sticky;top:0;background:var(--card)"><tr><th class="l">판매월</th><th>판매 건수</th><th>실수령 매출</th><th>판매 원가</th><th>실현손익</th></tr></thead><tbody>${rows.join('')}</tbody><tfoot><tr><th colspan="4" class="l">누적 실현손익</th><td>${profit(cumulative)}</td></tr></tfoot></table>`;
+$('profitNote').textContent=[...notes].join(' ');
+}
 function led(){
+renderProfit();
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
 $('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
 rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
@@ -528,6 +589,19 @@ $('rot').onchange=()=>{localStorage.setItem('c:'+ $('item').value,$('rot').check
 $('pbe').onchange=()=>{localStorage.setItem('be:'+$('item').value,$('pbe').checked?'1':'0');inv()};
 ['ps','pb','sp'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k+':'+$('item').value,$(k).value);inv()});
 $('lf').onchange=led;
+$('profitItem').innerHTML='<option value="">전체 관리 품목</option>'+opt(SHOWN);
+$('profitItem').onchange=renderProfit;
+let displayedMonth=currentMonth();
+function checkMonth(){
+ const now=currentMonth();if(now===displayedMonth)return;
+ displayedMonth=now;
+ const tab=document.querySelector('section.on').id;
+ if(tab==='s-all')all();
+ if(tab==='s-inv')inv();
+ if(tab==='s-led')renderProfit();
+}
+setInterval(checkMonth,30000);
+document.addEventListener('visibilitychange',checkMonth);
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCsv()],{type:'text/csv'}));a.download=`Maple_운영장부_${S.rows.length}건.csv`;a.click()};
 $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
 if(S.rows.length&&!confirm('현재 장부를 이 파일로 교체할까요? 기초재고 지정도 초기화돼요.'))return;
