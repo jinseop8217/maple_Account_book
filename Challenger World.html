@@ -127,6 +127,8 @@ h2{font-size:17px;margin:14px 0 8px}
 #manual .wrap{max-height:55vh}
 #manage th{position:sticky;top:0;background:var(--card)}
 #logSort{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px}
+#editDialog :disabled{opacity:1;color:var(--mute);cursor:default}
+select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:5px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -172,7 +174,7 @@ h2{font-size:17px;margin:14px 0 8px}
 <span id="result" role="status"></span>
 </form>
 <h2>거래 관리</h2>
-<p class="mute">직접 입력하거나 가져온 거래를 최근 등록순으로 표시해요. 원가 판매는 손익 탭에서 삭제 후 다시 등록할 수 있어요.</p>
+<p class="mute">직접 입력한 거래는 단가 수정과 삭제가 가능해요. 가져온 거래는 매수 W만 변경할 수 있어요. 이전 기록은 입력 경로를 한 번 지정해 주세요.</p>
 <div id="entryNotice" role="status"></div>
 <div class="wrap"><table id="manage"></table></div>
 </section>
@@ -226,8 +228,8 @@ h2{font-size:17px;margin:14px 0 8px}
 <div class="sum" id="earnings"></div>
 <div class="sum" id="sum"></div>
 <label class="mute">판매 수수료 <input type="number" id="fee" min="0" max="100" step="0.1"> %</label>
-<button class="btn ghost" id="wOn">구매 전체 W</button>
-<button class="btn ghost" id="wOff">구매 전체 1배</button>
+<button class="btn ghost" id="wOn">가져온 매수 전체 W</button>
+<button class="btn ghost" id="wOff">가져온 매수 전체 1배</button>
 <div class="wrap"><table id="by"></table></div>
 <p class="mute" id="flt" style="margin:12px 0 0"></p>
 <div id="ledgerNotice" role="status"></div><div class="wrap"><table id="led"></table></div>
@@ -326,27 +328,44 @@ function drawGrp(){
   $('add').onclick=()=>{
     let n=0;const keep=S.tracked.filter(k=>!cur.some(x=>x.key===k));S.tracked=keep;
     document.querySelectorAll('#grp input').forEach(c=>{if(!c.checked)return;const x=cur[+c.dataset.i];S.tracked.push(x.key);
-      x.recs.slice().reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true});n++})});
+      x.recs.slice().reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true,source:"import"});n++})});
     save();cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${n}건을 장부에 추가했어요.`;render();
   };
 }
 
 const orderDate=e=>e.date||(e.type==='buy'?'':'~');
 let editing=null,draftEntry=null;
+const manualTrade=e=>!!e&&!e.atCost&&e.source==='manual';
+const canSetW=e=>!!e&&!e.atCost&&e.source==='import'&&e.type==='buy';
+function wField(e){
+  if(e.type!=='buy')return '';
+  return canSetW(e)?`<input type="checkbox" aria-label="W 적용" data-w="${esc(e.id)}" ${e.w?'checked':''}>`:(e.w?'W':'1배');
+}
 function transactionActions(e){
   const id=esc(e.id);
-  return (e.atCost?'':`<button class="x edit" data-edit="${id}">수정</button>`)+`<button class="x" data-d="${id}">삭제</button>`;
+  const remove=`<button class="x" data-d="${id}">삭제</button>`;
+  if(e.atCost)return remove;
+  if(manualTrade(e))return `<button class="x edit" data-edit="${id}">단가 수정</button>`+remove;
+  if(e.source==='import')return '<span class="mute">가져오기</span>';
+  return `<select aria-label="입력 경로 지정" data-origin="${id}"><option value="">입력 경로 지정</option><option value="manual">직접 입력</option><option value="import">가져오기</option></select>`;
+}
+function setW(checked,id){
+  const before=S.ledger;
+  S.ledger=before.map(e=>canSetW(e)&&(id===undefined||e.id==id)?{...e,w:checked}:e);
+  if(!save())S.ledger=before;
+  render();
 }
 function invalidateImport(){
   if(cur){cur=null;$('grp').innerHTML='';$('msg').textContent='장부가 변경됐어요. 다시 분석해 주세요.'}
 }
 function openEdit(e){
-  if(!e||e.atCost||editing)return;
+  if(!manualTrade(e)||editing)return;
   editing=e;
   const form=$('entry');
   draftEntry=[...form.querySelectorAll('input,select')].map(el=>[el,el.value,el.checked]);
   $('editDialog').append(form);
-  $('entryTitle').textContent='거래 수정';
+  for(const [el] of draftEntry)el.disabled=el.id!=='unit';
+  $('entryTitle').textContent='직접 입력 · 단가 수정';
   $('saveEntry').textContent='수정 저장';
   $('cancelEdit').hidden=false;
   $('result').textContent='';
@@ -355,12 +374,12 @@ function openEdit(e){
   $('count').value=e.qty;$('unit').value=String(e.total/e.qty);
   $('useW').checked=e.type==='buy'&&e.w;
   $('ignoreSale').checked=ignored(e.key);
-  preview();$('editDialog').showModal();
+  preview();$('editDialog').showModal();$('unit').select();
 }
 function closeEdit(){
   $('editDialog').close();
   $('manual').prepend($('entry'));
-  for(const [el,value,checked] of draftEntry){el.value=value;if(el.type==='checkbox')el.checked=checked}
+  for(const [el,value,checked] of draftEntry){el.disabled=false;el.value=value;if(el.type==='checkbox')el.checked=checked}
   editing=null;draftEntry=null;
   $('entryTitle').textContent='누락 거래 추가';
   $('saveEntry').textContent='장부에 추가';
@@ -373,7 +392,7 @@ function changeNotice(msg){
   $('entryNotice').textContent=msg;$('ledgerNotice').textContent=msg;
 }
 function deleteTransaction(e){
-  if(!e||!confirm([e.date||'날짜 미상',e.name,e.type==='buy'?'매수':'매도',e.qty.toLocaleString()+'개',e.total.toLocaleString()+' 메소'].join(' · ')+'\n이 거래를 삭제할까요?'))return;
+  if((!manualTrade(e)&&!e?.atCost)||!confirm([e.date||'날짜 미상',e.name,e.type==='buy'?'매수':'매도',e.qty.toLocaleString()+'개',e.total.toLocaleString()+' 메소'].join(' · ')+'\n이 거래를 삭제할까요?'))return;
   const before=S.ledger;
   S.ledger=before.filter(x=>x!==e);
   if(!save()){S.ledger=before;return}
@@ -383,21 +402,21 @@ function deleteTransaction(e){
 }
 function drawTransactions(){
   const list=S.ledger.filter(e=>!e.atCost).slice().reverse();
-  $('manage').innerHTML='<tr><th>관리</th><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">총액</th></tr>'+
-    (list.map(e=>`<tr><td>${transactionActions(e)}</td><td>${esc(e.date||'날짜 미상')}</td><td>${e.type==='buy'?'매수':'매도'}</td><td>${esc(e.name)}${e.opts?' · '+esc(e.opts):''}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${e.total.toLocaleString()}</td></tr>`).join('')||'<tr><td colspan="7" class="mute">등록한 거래가 없어요.</td></tr>');
+  $('manage').innerHTML='<tr><th>관리</th><th>W</th><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">총액</th></tr>'+
+    (list.map(e=>`<tr><td>${transactionActions(e)}</td><td>${wField(e)}</td><td>${esc(e.date||'날짜 미상')}</td><td>${e.type==='buy'?'매수':'매도'}</td><td>${esc(e.name)}${e.opts?' · '+esc(e.opts):''}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${e.total.toLocaleString()}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">등록한 거래가 없어요.</td></tr>');
 }
 
 function manualValues(){
-  const type=$('side').value,qty=Number($('count').value),price=$('unit').value.trim();
+  const type=editing?.type??$('side').value,qty=editing?.qty??Number($('count').value),price=$('unit').value.trim();
   const valid=/^(?=.+)(?:(?:\d{1,3}(?:,\d{3})+|\d+)조\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)억\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)만\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+))?$/.test(price);
   const unchanged=editing&&price===String(editing.total/editing.qty)&&qty===editing.qty;
-  const unit=unchanged?editing.total/qty:valid?pkr(price):0,total=unchanged?editing.total:qty*unit,w=type==='buy'&&$('useW').checked;
+  const unit=unchanged?editing.total/qty:valid?pkr(price):0,total=unchanged?editing.total:qty*unit,w=type==='buy'&&(editing?editing.w:$('useW').checked);
   const amount=type==='buy'?Math.round(total*(w?1.1:1)):netSale(total);
   const ok=unit>0&&qty>0&&(unchanged||Number.isSafeInteger(unit))&&[qty,total,amount].every(Number.isSafeInteger);
   return {type,qty,total,w,amount,ok};
 }
 function preview(){
-  $('day').disabled=$('unknown').checked;
+  $('day').disabled=!!editing||$('unknown').checked;
   const {type,total,amount,ok}=manualValues();
   $('wBox').hidden=type==='sell';
   $('ignoreBox').hidden=type!=='sell';
@@ -408,22 +427,23 @@ $('item').addEventListener('input',()=>{$('ignoreSale').checked=false});
 $('entry').oninput=()=>{$('result').textContent='';preview()};
 $('entry').onsubmit=event=>{
   event.preventDefault();
-  const {type,qty,total,w,ok}=manualValues(),name=$('item').value.trim(),date=$('unknown').checked?'':$('day').value;
-  if(!name||!ok||(!date&&!$('unknown').checked)){
+  const {type,qty,total,w,ok}=manualValues(),name=editing?.name??$('item').value.trim(),date=editing?.date??($('unknown').checked?'':$('day').value);
+  if(editing&&!manualTrade(editing))return;
+  if(!name||!ok||(!editing&&!date&&!$('unknown').checked)){
     $('result').textContent='품목명과 날짜, 수량, 단가를 확인해 주세요.';return;
   }
   const old=editing,opts=old?.opts||'',raw=name+(opts?' '+opts:''),key=al(name),sig=[type,raw,qty,total,date].join('|');
   if((!old||sig!==old.sig)&&S.ledger.some(e=>e!==old&&e.sig===sig)&&!confirm('동일한 거래가 이미 있어요. 계속 저장할까요?'))return;
   const before=S;
-  const row={...(old||{id:S.seq+1,seq:S.seq+1}),type,date,name,opts,raw,key,qty,total,sig,w};
+  const row=old?{...old,total,sig}:{id:S.seq+1,seq:S.seq+1,source:'manual',type,date,name,opts,raw,key,qty,total,sig,w};
   S={...S,seq:old?S.seq:row.seq,ledger:old?S.ledger.map(x=>x===old?row:x):[...S.ledger,row],tracked:[...S.tracked],excluded:[...S.excluded]};
-  if(type==='sell'&&$('ignoreSale').checked&&!ignored(key))S.excluded.push(key);
-  if(!S.tracked.includes(key))S.tracked.push(key);
+  if(!old&&type==='sell'&&$('ignoreSale').checked&&!ignored(key))S.excluded.push(key);
+  if(!old&&!S.tracked.includes(key))S.tracked.push(key);
   if(!save()){S=before;return}
   invalidateImport();
   if(old){
     if(F===old.key)F=key;
-    closeEdit();render();changeNotice(name+' '+qty.toLocaleString()+'개 거래를 수정했어요.');
+    closeEdit();render();changeNotice(name+' '+qty.toLocaleString()+'개 거래의 단가를 수정했어요.');
   }else{
     F='';$('unit').value='';$('count').value='1';render();changeNotice('');
     $('result').textContent=key+' '+qty.toLocaleString()+'개 '+(type==='buy'?'매수':'매도')+' 내역을 추가했어요.';
@@ -785,7 +805,7 @@ function render(){
   drawTransactions();
   $('led').innerHTML='<tr><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">금액 (판매는 실수령)</th><th>W</th><th class="n">원가</th><th class="n">손익</th><th>관리</th></tr>'+
   (R.rows.length?[...R.rows].filter(r=>!F||r.e.key===F).reverse().map(({e,c,net,p,miss})=>e.type==='buy'?
-   `<tr><td>${esc(e.date||"날짜 미상")}</td><td>구매</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(e.total)}</td><td><input type="checkbox" data-w="${e.id}" ${e.w?'checked':''}></td><td class="n">${fk(c)}</td><td></td><td>${transactionActions(e)}</td></tr>`:
+   `<tr><td>${esc(e.date||"날짜 미상")}</td><td>구매</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(e.total)}</td><td>${wField(e)}</td><td class="n">${fk(c)}</td><td></td><td>${transactionActions(e)}</td></tr>`:
    `<tr><td>${esc(e.date||"날짜 미상")}</td><td>${e.atCost?"원가 판매":"판매"}</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(net)}</td><td></td><td class="n">${fk(c)}${ignored(e.key)?" (재고 제외)":miss?` <span class="mute">(원가 없음 ${miss})</span>`:''}</td><td class="n ${cls(p)}">${fk(p)}</td><td>${transactionActions(e)}</td></tr>`).join(''):
    '<tr><td colspan="10" class="mute">아직 기록이 없어요. 가져오기 탭에서 거래 기록을 붙여넣어 주세요.</td></tr>');
   const st=[];for(const k in R.lots){const q=R.lots[k].reduce((a,l)=>a+l.q,0),t=R.lots[k].reduce((a,l)=>a+l.q*l.u,0);if(q>0&&!ignored(k))st.push({k,q,t})}
@@ -807,7 +827,15 @@ function render(){
   $('stock').innerHTML='<tr><th>품목</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>판매</th></tr>'+(st.length?st.map(x=>`<tr><td>${esc(x.k)}</td><td class="n">${x.q.toLocaleString()}</td><td class="n">${fk(x.t/x.q)}</td><td class="n">${fk(x.t)}</td><td><button class="btn ghost" data-sale="${esc(x.k)}">원가 판매</button></td></tr>`).join(''):'<tr><td colspan="5" class="mute">남은 재고가 없어요.</td></tr>');
 }
 document.addEventListener('change',e=>{
-  if(e.target.dataset.w){const x=S.ledger.find(v=>v.id==e.target.dataset.w);x.w=e.target.checked;save();render()}
+  if(e.target.dataset.w)setW(e.target.checked,e.target.dataset.w);
+  if(e.target.dataset.origin){
+    const row=S.ledger.find(v=>v.id==e.target.dataset.origin),source=e.target.value;
+    if(!row||row.source||row.atCost||!['manual','import'].includes(source))return;
+    if(!confirm(row.name+' 거래를 '+(source==='manual'?'직접 입력':'가져오기')+'로 지정할까요? 지정 후에는 입력 경로를 바꿀 수 없어요.')){e.target.value='';return}
+    row.source=source;
+    if(!save())delete row.source;
+    render();
+  }
   if(e.target.id==='fee'){S.fee=+e.target.value||0;save();render()}
 });
 document.addEventListener('click',e=>{
@@ -817,8 +845,8 @@ document.addEventListener('click',e=>{
   if(edit)openEdit(S.ledger.find(x=>x.id==edit));
   if(d)deleteTransaction(S.ledger.find(x=>x.id==d));
 });
-$('wOn').onclick=()=>{S.ledger.forEach(e=>e.w=true);save();render()};
-$('wOff').onclick=()=>{S.ledger.forEach(e=>e.w=false);save();render()};
+$('wOn').onclick=()=>setW(true);
+$('wOff').onclick=()=>setW(false);
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='chal_ledger.json';a.click()};
 $('imb').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);drafts.clear();
