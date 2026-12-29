@@ -129,6 +129,11 @@ h2{font-size:17px;margin:14px 0 8px}
 #logSort{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px}
 #editDialog :disabled{opacity:1;color:var(--mute);cursor:default}
 select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:5px;border-radius:6px}
+#stock .dropItem{color:var(--dn);border-color:var(--dn)}
+#stock input{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+#stock td:nth-child(6){text-align:center}
+#removedBox{margin:16px 0}#removedBox summary{cursor:pointer;color:var(--acc)}
+#removedList>div{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -148,7 +153,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div style="margin:12px 0;padding:12px;border:1px solid #8998a866;border-radius:10px">
 <button type="button" class="btn" id="captureConnect">챌섭 캡처 폴더 연결</button>
 <button type="button" class="btn ghost" id="captureStop">연결 해제</button>
-<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 챌섭 장부 캡처본 폴더를 연결하면 최신 TXT부터 모든 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다.</div></div>
+<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 챌섭 장부 캡처본 폴더를 연결하면 최신 TXT부터 삭제하지 않은 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다.</div></div>
 <textarea id="ta" placeholder="장부 TXT 또는 경매장 거래 기록 붙여넣기"></textarea>
 <button class="btn" id="go">분석</button>
 <span id="msg" class="mute"></span>
@@ -239,11 +244,15 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div id="ledgerNotice" role="status"></div><div class="wrap"><table id="led"></table></div>
 </section>
 
-<section id="inv"><div class="sum" id="stockSum"></div><div class="mute" id="missing"></div><div id="saleResult" role="status"></div><div class="wrap"><table id="stock"></table></div>
+<section id="inv"><div class="sum" id="stockSum"></div><div class="mute" id="missing"></div><div id="saleResult" role="status"></div><h2 id="itemCount">관리 품목</h2>
+<p class="mute">새 거래가 있는 품목부터 표시합니다. 판매전용은 매수와 재고를 제외하고 수수료를 뺀 판매액을 수익으로 계산합니다.</p>
+<div id="itemNotice" role="status"></div>
+<div class="wrap"><table id="stock"></table></div>
+<details id="removedBox"><summary id="removedCount"></summary><p class="mute">삭제한 품목은 손익과 재고에서 빠지고 새 거래도 가져오지 않습니다. 복원하면 삭제 전 기록이 돌아옵니다.</p><div id="removedList"></div></details>
 <details id="costHistory"><summary id="costCount"></summary><div class="wrap"><table id="costItems"></table></div></details>
 <div class="panel">
 <h2>재고 제외 품목</h2>
-<p class="mute">판매만 하는 품목을 등록하면 재고 집계와 원가 누락 경고에서 제외해요. 판매 수익은 손익에 포함하며, 매수 기록이 있으면 해당 원가도 반영해요.</p>
+<p class="mute">매수 원가를 유지하면서 재고만 숨기려면 이곳에 등록하세요. 등록하면 재고 집계와 원가 누락 경고에서 제외해요. 판매 수익은 손익에 포함하며, 매수 기록이 있으면 해당 원가도 반영해요.</p>
 <form id="ignoreForm"><input required id="ignoreName" list="items" aria-label="제외할 품목" placeholder="품목 선택 또는 직접 입력"> <button class="btn">재고에서 제외</button></form>
 <div id="excludedList"></div>
 </div>
@@ -280,7 +289,10 @@ let captureSnapshot=localStorage.getItem(K);
 const save=()=>{try{const json=JSON.stringify(S);localStorage.setItem(K,json);captureSnapshot=json;return true}catch(e){alert("저장 공간을 확인해 주세요. 변경을 저장하지 못했어요.");return false}};
 const $=id=>document.getElementById(id);
 const al=n=>Object.hasOwn(S.alias,n)?S.alias[n]:n;
-function migrate(){S.ledger.forEach(e=>{e.raw=e.raw||e.key;e.key=al(e.name)});S.tracked=[...new Set(S.tracked.map(t=>{const e=S.ledger.find(x=>x.raw===t);return e?e.key:al(t)}))]}
+function migrate(){
+ if(!Array.isArray(S.removedItems))S.removedItems=[];
+ if(!Array.isArray(S.salesOnly))S.salesOnly=['쥬니퍼베리 씨앗'];
+ S.ledger.forEach(e=>{e.raw=e.raw||e.key;e.key=al(e.name)});S.tracked=[...new Set(S.tracked.map(t=>{const e=S.ledger.find(x=>x.raw===t);return e?e.key:al(t)}))]}
 migrate();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function pkr(s){let t=0,m;const r=/(\d[\d,]*)\s*(조|억|만)?/g;while(m=r.exec(s))t+=+m[1].replace(/,/g,'')*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t}
@@ -319,7 +331,7 @@ function newRecords(recs){
     else add(legacy,e.sig);
   }
   // Rows saved before marker support retain the original duplicate check.
-  return recs.filter(r=>!consume(exact,key(r))&&!consume(legacy,r.sig));
+  return recs.filter(r=>activeTrade(r)&&!consume(exact,key(r))&&!consume(legacy,r.sig));
 }
 let cur=null,F='';
 $('ta').oninput=()=>{cur=null;$('grp').innerHTML='';$('msg').textContent=''};
@@ -376,7 +388,7 @@ function transactionActions(e){
 }
 function setW(checked,id){
   const before=S.ledger;
-  S.ledger=before.map(e=>canSetW(e)&&(id===undefined||e.id==id)?{...e,w:checked}:e);
+  S.ledger=before.map(e=>activeTrade(e)&&canSetW(e)&&(id===undefined||e.id==id)?{...e,w:checked}:e);
   if(!save())S.ledger=before;
   render();
 }
@@ -398,7 +410,7 @@ function openEdit(e){
   $('unknown').checked=!e.date;$('day').value=e.date||'';
   $('count').value=e.qty;$('unit').value=String(e.total/e.qty);
   $('useW').checked=e.type==='buy'&&e.w;
-  $('ignoreSale').checked=ignored(e.key);
+  $('ignoreSale').checked=salesOnly(e.key);
   preview();$('editDialog').showModal();$('unit').select();
 }
 function closeEdit(){
@@ -426,7 +438,7 @@ function deleteTransaction(e){
   changeNotice(e.name+' 거래를 삭제했어요.');
 }
 function drawTransactions(){
-  const list=S.ledger.filter(e=>!e.atCost).slice().reverse();
+  const list=S.ledger.filter(e=>activeTrade(e)&&!e.atCost).slice().reverse();
   $('manage').innerHTML='<tr><th>관리</th><th>W</th><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">총액</th></tr>'+
     (list.map(e=>`<tr><td>${transactionActions(e)}</td><td>${wField(e)}</td><td>${esc(e.date||'날짜 미상')}</td><td>${e.type==='buy'?'매수':'매도'}</td><td>${esc(e.name)}${e.opts?' · '+esc(e.opts):''}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${e.total.toLocaleString()}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">등록한 거래가 없어요.</td></tr>');
 }
@@ -445,7 +457,7 @@ function preview(){
   const {type,total,amount,ok}=manualValues();
   $('wBox').hidden=type==='sell';
   $('ignoreBox').hidden=type!=='sell';
-  if(ignored(al($('item').value.trim())))$('ignoreSale').checked=true;
+  if(salesOnly(al($('item').value.trim())))$('ignoreSale').checked=true;
   $('preview').textContent=ok?'총액 '+total.toLocaleString()+' 메소 · '+(type==='buy'?'매수 원가 ':'수수료 '+S.fee+'% 차감 후 ')+amount.toLocaleString()+' 메소':'수량과 단가를 1 이상의 정수로 입력해 주세요.';
 }
 $('item').addEventListener('input',()=>{$('ignoreSale').checked=false});
@@ -457,12 +469,14 @@ $('entry').onsubmit=event=>{
   if(!name||!ok||(!editing&&!date&&!$('unknown').checked)){
     $('result').textContent='품목명과 날짜, 수량, 단가를 확인해 주세요.';return;
   }
+  if(removed(key))return alert('재고 탭의 삭제한 품목에서 먼저 복원하세요.');
+  if(type==='buy'&&salesOnly(key))return alert('재고에서 판매전용을 해제한 후 매수를 입력하세요.');
   const old=editing,opts=old?.opts||'',raw=name+(opts?' '+opts:''),key=al(name),sig=[type,raw,qty,total,date].join('|');
   if((!old||sig!==old.sig)&&S.ledger.some(e=>e!==old&&e.sig===sig)&&!confirm('동일한 거래가 이미 있어요. 계속 저장할까요?'))return;
   const before=S;
   const row=old?{...old,total,sig}:{id:S.seq+1,seq:S.seq+1,source:'manual',type,date,name,opts,raw,key,qty,total,sig,w};
   S={...S,seq:old?S.seq:row.seq,ledger:old?S.ledger.map(x=>x===old?row:x):[...S.ledger,row],tracked:[...S.tracked],excluded:[...S.excluded]};
-  if(!old&&type==='sell'&&$('ignoreSale').checked&&!ignored(key))S.excluded.push(key);
+  if(!old&&type==='sell'&&$('ignoreSale').checked&&!salesOnly(key))S.salesOnly=[...S.salesOnly,key];
   if(!old&&!S.tracked.includes(key))S.tracked.push(key);
   if(!save()){S=before;return}
   invalidateImport();
@@ -476,13 +490,13 @@ $('entry').onsubmit=event=>{
 };
 const netSale=total=>Math.floor(total*(1-S.fee/100));
 function calc(entries=S.ledger){
-  const E=[...entries].sort((a,b)=>orderDate(a)<orderDate(b)?-1:orderDate(a)>orderDate(b)?1:(a.type===b.type?a.seq-b.seq:a.type==='buy'?-1:1));
+  const E=entries.filter(activeTrade).sort((a,b)=>orderDate(a)<orderDate(b)?-1:orderDate(a)>orderDate(b)?1:(a.type===b.type?a.seq-b.seq:a.type==='buy'?-1:1));
   const lots=Object.create(null),rows=[],by=Object.create(null);let pl=0,sellNet=0,cost=0;
   for(const e of E){
     if(e.type==='buy'){const c=Math.round(e.total*(e.w?1.1:1));(lots[e.key]=lots[e.key]||[]).push({q:e.qty,u:c/e.qty});rows.push({e,c})}
     else{const net=netSale(e.total);let need=e.qty,c=0;const L=(lots[e.key]=lots[e.key]||[]).sort((a,b)=>b.u-a.u);
       for(const l of L){if(!need)break;const t=Math.min(l.q,need);l.q-=t;need-=t;c+=t*l.u}
-      c=Math.round(c);const b=by[e.key]=by[e.key]||{n:0,q:0,net:0,c:0};b.n++;b.q+=e.qty;b.net+=net;b.c+=c;pl+=net-c;sellNet+=net;cost+=c;rows.push({e,net,c,p:net-c,miss:need})}
+      c=Math.round(c);const b=by[e.key]=by[e.key]||{n:0,q:0,net:0,c:0};b.n++;b.q+=e.qty;b.net+=net;b.c+=c;pl+=net-c;sellNet+=net;cost+=c;rows.push({e,net,c,p:net-c,miss:salesOnly(e.key)?0:need})}
   }
   return{rows,lots,by,pl,sellNet,cost};
 }
@@ -740,7 +754,48 @@ $('bossLog').onclick=event=>{
 };
 
 
-const ignored=key=>S.excluded.some(n=>al(n)===key);
+const itemID=k=>al(k).replace(/\s+/g,'');
+const removed=k=>S.removedItems.some(x=>itemID(x)===itemID(k));
+const salesOnly=k=>S.salesOnly.some(x=>itemID(x)===itemID(k));
+const activeTrade=e=>!removed(e.key)&&(!salesOnly(e.key)||e.type==='sell');
+function changeItem(k,action){
+ if(localStorage.getItem(K)!==captureSnapshot)return alert('다른 탭에서 변경되었습니다. 새로고침하세요.');
+ const count=S.ledger.filter(e=>itemID(e.key)===itemID(k)).length;
+ if(action==='remove'&&!confirm(k+' 품목을 삭제할까요?\n거래 '+count+'건을 손익과 재고에서 빼고 이후 가져오기를 차단합니다. 삭제한 품목에서 복원할 수 있습니다.'))return;
+ if(action==='sales'&&!salesOnly(k)&&S.ledger.some(e=>itemID(e.key)===itemID(k)&&e.type==='buy')&&!confirm(k+'을 판매전용으로 바꿀까요? 기존 매수는 보관하고 모든 판매 원가를 0으로 계산합니다.'))return;
+ const before=S;
+ const toggle=arr=>arr.some(x=>itemID(x)===itemID(k))?arr.filter(x=>itemID(x)!==itemID(k)):[...arr,k];
+ S={...S};
+ if(action==='sales')S.salesOnly=toggle(S.salesOnly);
+ else S.removedItems=toggle(S.removedItems);
+ if(!save()){S=before;return}
+ F='';invalidateImport();render();
+ $('itemNotice').textContent=k+' · '+(removed(k)?'삭제됨':salesOnly(k)?'판매전용':ignored(k)?'재고 제외':'일반');
+}
+function drawStock(st){
+ const held=new Map(st.map(x=>[x.k,x]));
+ const names=[...new Set([...S.ledger.map(r=>r.key),...S.tracked.map(al),...S.excluded.map(al)])].filter(k=>!removed(k));
+ const stats=new Map();
+ for(const e of S.ledger){
+  if(!stats.has(e.key))stats.set(e.key,{n:0,last:0});
+  const x=stats.get(e.key);x.n+=Number(activeTrade(e));x.last=Math.max(x.last,e.seq||0);
+ }
+ names.sort((a,b)=>(stats.get(b)?.last||0)-(stats.get(a)?.last||0)||a.localeCompare(b,'ko'));
+ $('itemCount').textContent='관리 품목 '+names.length+'종';
+ $('stock').innerHTML='<tr><th>품목</th><th class="n">거래</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>판매전용</th><th>관리</th></tr>'+names.map(k=>{
+  const x=held.get(k),sale=salesOnly(k),off=ignored(k),label=esc(k);
+  return `<tr><td>${label}</td><td class="n">${stats.get(k)?.n||0}건</td><td class="n">${sale?'판매전용':off?'제외':x?x.q.toLocaleString():'0'}</td><td class="n">${x?fk(x.t/x.q):'—'}</td><td class="n">${x?fk(x.t):'—'}</td><td><input type="checkbox" data-sales-only="${label}" aria-label="${label} 판매전용" ${sale?'checked':''}></td><td>${x?'<button class="btn ghost" data-sale="'+label+'">원가 판매</button> ':''}<button class="btn ghost dropItem" data-drop-item="${label}">삭제</button></td></tr>`;
+ }).join('')+(names.length?'':'<tr><td colspan="7">등록한 품목이 없습니다.</td></tr>');
+ $('removedCount').textContent='삭제한 품목 '+S.removedItems.length+'종';
+ $('removedList').innerHTML=S.removedItems.map(k=>`<div>${esc(k)} <button class="btn ghost" data-recover="${esc(k)}">복원</button></div>`).join('');
+}
+$('stock').addEventListener('change',e=>{
+ if(e.target.dataset.salesOnly){const k=e.target.dataset.salesOnly;e.target.checked=salesOnly(k);changeItem(k,'sales')}
+});
+$('stock').addEventListener('click',e=>{if(e.target.dataset.dropItem)changeItem(e.target.dataset.dropItem,'remove')});
+$('removedList').onclick=e=>{if(e.target.dataset.recover)changeItem(e.target.dataset.recover,'restore')};
+
+const ignored=key=>salesOnly(key)||S.excluded.some(n=>al(n)===key);
 $('ignoreForm').onsubmit=e=>{
   e.preventDefault();
   const key=al($('ignoreName').value.trim());
@@ -815,8 +870,8 @@ function render(){
   const income=S.bosses.reduce((sum,b)=>sum+b.amount,0);
   drawSpending(R.pl+income);
   $('earnings').innerHTML=`<div class="mute">총 수익 (경매장 + 보스)<b class="${cls(R.pl+income)}">${fk(R.pl+income)} 메소</b></div><div class="mute">보스 수익<b>${fk(income)} 메소</b></div>`;
-  $('excludedList').innerHTML=[...new Set(S.excluded.map(al))].map(k=>`<div><span>${esc(k)} · 판매 ${(R.by[k]?.q||0).toLocaleString()}개</span><button class="x" data-restore="${esc(k)}">제외 해제</button></div>`).join('')||'<span class="mute">제외한 품목이 없어요.</span>';
-  $('items').innerHTML=[...new Set([...S.ledger.map(e=>e.key),...S.excluded.map(al)])].sort().map(k=>`<option value="${esc(k)}"></option>`).join('');
+  $('excludedList').innerHTML=[...new Set(S.excluded.map(al))].filter(k=>!removed(k)).map(k=>`<div><span>${esc(k)} · 판매 ${(R.by[k]?.q||0).toLocaleString()}개</span><button class="x" data-restore="${esc(k)}">제외 해제</button></div>`).join('')||'<span class="mute">제외한 품목이 없어요.</span>';
+  $('items').innerHTML=[...new Set([...S.ledger.map(e=>e.key),...S.excluded.map(al)])].filter(k=>!removed(k)).sort().map(k=>`<option value="${esc(k)}"></option>`).join('');
   preview();
   $('sum').innerHTML=`<div class="mute">경매장 실현손익<b class="${cls(R.pl)}">${fk(R.pl)}</b></div><div class="mute">판매 수령액<b>${fk(R.sellNet)}</b></div><div class="mute">판매 원가<b>${fk(R.cost)}</b></div>`;
   const bl=Object.entries(R.by).sort((a,b)=>(b[1].net-b[1].c)-(a[1].net-a[1].c));
@@ -827,7 +882,7 @@ function render(){
   $('led').innerHTML='<tr><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">금액 (판매는 실수령)</th><th>W</th><th class="n">원가</th><th class="n">손익</th><th>관리</th></tr>'+
   (R.rows.length?[...R.rows].filter(r=>!F||r.e.key===F).reverse().map(({e,c,net,p,miss})=>e.type==='buy'?
    `<tr><td>${esc(e.date||"날짜 미상")}</td><td>구매</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(e.total)}</td><td>${wField(e)}</td><td class="n">${fk(c)}</td><td></td><td>${transactionActions(e)}</td></tr>`:
-   `<tr><td>${esc(e.date||"날짜 미상")}</td><td>${e.atCost?"원가 판매":"판매"}</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(net)}</td><td></td><td class="n">${fk(c)}${ignored(e.key)?" (재고 제외)":miss?` <span class="mute">(원가 없음 ${miss})</span>`:''}</td><td class="n ${cls(p)}">${fk(p)}</td><td>${transactionActions(e)}</td></tr>`).join(''):
+   `<tr><td>${esc(e.date||"날짜 미상")}</td><td>${e.atCost?"원가 판매":"판매"}</td><td>${esc(e.key)}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${fk(net)}</td><td></td><td class="n">${fk(c)}${salesOnly(e.key)?" (판매전용)":ignored(e.key)?" (재고 제외)":miss?` <span class="mute">(원가 없음 ${miss})</span>`:''}</td><td class="n ${cls(p)}">${fk(p)}</td><td>${transactionActions(e)}</td></tr>`).join(''):
    '<tr><td colspan="10" class="mute">아직 기록이 없어요. 가져오기 탭에서 거래 기록을 붙여넣어 주세요.</td></tr>');
   const st=[];for(const k in R.lots){const q=R.lots[k].reduce((a,l)=>a+l.q,0),t=R.lots[k].reduce((a,l)=>a+l.q*l.u,0);if(q>0&&!ignored(k))st.push({k,q,t})}
   const quantity=st.reduce((sum,x)=>sum+x.q,0),value=Math.round(st.reduce((sum,x)=>sum+x.t,0));
@@ -845,7 +900,7 @@ function render(){
     ([...costs].map(([name,v])=>`<tr><td>${esc(name)}</td><td class="n">${v.count.toLocaleString()}건</td><td class="n">${v.qty.toLocaleString()}개</td></tr>`).join('')||'<tr><td colspan="3" class="mute">원가 판매 내역이 없어요.</td></tr>');
   const missing=R.rows.filter(r=>r.miss&&!ignored(r.e.key));
   $('missing').textContent=missing.length?'매수 기록이 부족한 판매 '+missing.length+'건이 있어요. 재고가 실제와 다를 수 있으니 손익 탭에서 원가 없음 표시를 확인해 주세요.':'';
-  $('stock').innerHTML='<tr><th>품목</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>판매</th></tr>'+(st.length?st.map(x=>`<tr><td>${esc(x.k)}</td><td class="n">${x.q.toLocaleString()}</td><td class="n">${fk(x.t/x.q)}</td><td class="n">${fk(x.t)}</td><td><button class="btn ghost" data-sale="${esc(x.k)}">원가 판매</button></td></tr>`).join(''):'<tr><td colspan="5" class="mute">남은 재고가 없어요.</td></tr>');
+  drawStock(st);
 }
 document.addEventListener('change',e=>{
   if(e.target.dataset.w)setW(e.target.checked,e.target.dataset.w);
@@ -873,7 +928,7 @@ $('imb').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);drafts.clear();
 if(!Array.isArray(data.ledger)||!Array.isArray(data.bosses??[])||!Array.isArray(data.excluded??[]))throw Error();
 if(data.expenses!==undefined&&(!Array.isArray(data.expenses)||!data.expenses.every(p=>typeof p.name==='string'&&typeof p.date==='string'&&validPayment(p))))throw Error();
-S={...S,expenses:[],bosses:[],excluded:[],...data};migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
+S={...S,expenses:[],bosses:[],excluded:[],removedItems:[],salesOnly:['쥬니퍼베리 씨앗'],...data};migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')});
 /* Local capture import. Only the selected server folder is read. */
