@@ -186,7 +186,7 @@ h2{font-size:17px;margin:14px 0 8px}
 <div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
 <div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 12개를 선택한 상태에서 다른 보스를 추가하려면 선택한 난이도를 다시 눌러 하나를 먼저 해제해 주세요.</div>
 <div class="bar"><b>주간 보스 · 최대 12개</b><select id="priceList" aria-label="가격표"><option value="0">2026.10.22 · 메장부</option><option value="1">2026.06.18 · 정심심</option></select></div>
-<div class="mute">내 수익이 높은 순으로 표시해요. 회색 금액은 미선택 보스의 최고 난이도 예상 수익이며 합계에서 제외돼요.</div>
+<div class="mute">주간 보스는 최저 난이도에서 내 몫이 높은 순으로 정렬해요. 회색은 최저 난이도 예상 수익이며, 합계에는 선택한 난이도의 수익만 반영해요.</div>
 <div id="bossTables" class="pairs"></div>
 <div id="special" class="pairs"></div>
 <div class="dock"><div><b id="share"></b><div id="bossResult" role="status"></div></div><button class="btn" id="commitBoss">선택 내역 저장</button></div>
@@ -581,10 +581,11 @@ function redraw(msg=''){
   const bossRow=name=>{
     const b=saved.get(name)||pending.get(name);
     const party=b?.party||partyDefaults.get(name)||1;
-    const total=b?.total??Math.max(...levels(name).map(level=>priceFor(name,level)));
-    return {name,b,party,amount:Math.floor(total/party)};
+    const base=priceFor(name,levels(name).at(-1));
+    const total=b?.total??base;
+    return {name,b,party,amount:Math.floor(total/party),baseShare:Math.floor(base/party)};
   };
-  const ranked=weekly.map(bossRow).sort((a,b)=>b.amount-a.amount);
+  const ranked=weekly.map(bossRow).sort((a,b)=>b.baseShare-a.baseShare);
   const table=names=>'<div class="wrap"><table><tr><th>보스</th><th>난이도</th><th>인원</th><th>내 수익</th></tr>'+names.map(({name:n,b,party,amount})=>{
     const locked=saved.has(n);
     const short={'가디언 엔젤 슬라임':'가엔슬','최초의 대적자':'대적자','찬란한 흉성':'흉성','검은 마법사':'검은 마법사'}[n]||n;
