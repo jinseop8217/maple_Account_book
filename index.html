@@ -487,13 +487,27 @@ $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거
 const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-set')wlist();if(on==='s-bnd')bnd(!$('bs').value);if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
 
 /* GitHub 저장·불러오기 */
-const gh=(p,o={})=>{const c=cfg();return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}?ref=${c.branch||'main'}`,
-{method:o.method||'GET',headers:{Authorization:'Bearer '+c.token,Accept:o.raw?'application/vnd.github.raw+json':'application/vnd.github+json'},body:o.body})};
+const gh=(p,o={})=>{
+const c=cfg(),method=o.method||'GET',branch=encodeURIComponent(c.branch||'main');
+const path=p.split('/').map(encodeURIComponent).join('/');
+const url=`https://api.github.com/repos/${c.repo}/contents/${path}`;
+const headers={Authorization:'Bearer '+c.token,Accept:o.raw?'application/vnd.github.raw+json':
+  method==='GET'?'application/vnd.github.object+json':'application/vnd.github+json'};
+if(o.body)headers['Content-Type']='application/json';
+return fetch(method==='GET'?url+'?ref='+branch:url,{method,headers,body:o.body,cache:'no-store'})};
+// 저장 전에는 큰 CSV도 원문 대신 파일 정보만 받는다.
+async function fileSha(p){
+const g=await gh(p);
+if(g.status===404)return undefined;
+if(!g.ok)throw new Error(p+' 파일 정보 조회 실패 (HTTP '+g.status+')');
+const info=await g.json().catch(()=>null);
+if(!info||typeof info.sha!=='string'||!info.sha)throw new Error(p+' 파일 버전을 확인하지 못해 저장을 중단했어요.');
+return info.sha}
 const b64=t=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(new Blob([t]))});
 const dir=()=>(cfg().path||'data/ledger.csv').replace(/[^/]*$/,'');
 async function push(){const c=cfg();
 for(const[p,t]of[[c.path||'data/ledger.csv',toCsv()],[dir()+'base.json',JSON.stringify(S.base)]]){
-const g=await gh(p),sha=g.ok?(await g.json()).sha:undefined;
+const sha=await fileSha(p);
 const r=await gh(p,{method:'PUT',body:JSON.stringify({message:'장부 업데이트 '+new Date().toISOString().slice(0,16),content:await b64(t),branch:c.branch||'main',sha})});
 if(!r.ok)throw new Error(p+' '+r.status)}}
 async function pull(){const c=cfg();
