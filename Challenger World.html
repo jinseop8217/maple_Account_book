@@ -144,8 +144,8 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 </nav>
 
 <section id="imp" class="on">
-<p class="mute" style="margin:0 0 8px">경매장 거래 기록 화면을 전체 복사해서 붙여넣으세요. 판매종료(회수) 건은 무시합니다.</p>
-<textarea id="ta" placeholder="여기에 붙여넣기"></textarea>
+<p class="mute" style="margin:0 0 8px">장부 TXT 내용을 복사해 붙여넣으세요. 품목명 앞에 [W]가 있는 매수는 1.1배, 표시가 없는 매수는 1배로 계산해요. 판매종료(회수)는 제외해요.</p>
+<textarea id="ta" placeholder="장부 TXT 또는 경매장 거래 기록 붙여넣기"></textarea>
 <button class="btn" id="go">분석</button>
 <span id="msg" class="mute"></span>
 <div id="grp"></div>
@@ -287,49 +287,69 @@ function parse(text){
   for(let i=0;i<L.length;i++){
     const m=L[i].match(/^(구매완료|판매완료|판매종료)\s+(\d{4}-\d{2}-\d{2})$/);if(!m)continue;
     const c=L.slice(prev,i);prev=i+3;
+    const marked=c.some(line=>/^\[\s*w\s*\]$/i.test(line));
     let s=0;for(let k=c.length-2;k>=0;k--){if(c[k].startsWith(c[k+1])&&c[k+1]!=='메소'){s=k;break}}
     const r=c.slice(s);if(m[1]==='판매종료'){ign++;continue}
     const name=r[1],ix=r.indexOf('개당');let qty=1,total,opts='';
     if(ix>=0){const q=(r[2]||'').match(/^([\d,]+)개$/);qty=q?+q[1].replace(/,/g,''):1;total=pkr(r[r.lastIndexOf('메소')-1])}
     else{total=pkr(r[r.length-2]);opts=r.slice(2,r.length-2).join(' ')}
     const type=m[1]==='구매완료'?'buy':'sell',raw=name+(opts?' '+opts:''),key=al(name);
-    recs.push({type,date:m[2],name,opts,raw,key,qty,total,sig:[type,raw,qty,total,m[2]].join('|')});
+    recs.push({type,w:type==='buy'&&marked,date:m[2],name,opts,raw,key,qty,total,sig:[type,raw,qty,total,m[2]].join('|')});
   }
   return{recs,ign};
 }
 
+// Keep the capture marker independent of later manual W changes.
+function newRecords(recs){
+  const exact=new Map(),legacy=new Map();
+  const key=r=>r.sig+'|'+(r.w?'W':'1');
+  const add=(map,k)=>map.set(k,(map.get(k)||0)+1);
+  const consume=(map,k)=>{
+    const n=map.get(k)||0;
+    if(!n)return false;
+    map.set(k,n-1);return true;
+  };
+  for(const e of S.ledger){
+    if(e.type==='buy'&&typeof e.importedW==='boolean')add(exact,key({sig:e.sig,w:e.importedW}));
+    else add(legacy,e.sig);
+  }
+  // Rows saved before marker support retain the original duplicate check.
+  return recs.filter(r=>!consume(exact,key(r))&&!consume(legacy,r.sig));
+}
 let cur=null,F='';
+$('ta').oninput=()=>{cur=null;$('grp').innerHTML='';$('msg').textContent=''};
 $('go').onclick=()=>{
   const {recs}=parse($('ta').value);
   cur=null;$('grp').innerHTML='';
   if(!recs.length){$('msg').textContent='인식된 거래가 없어요. 거래 기록 전체를 복사했는지 확인해 주세요.';return}
-  const remaining=new Map(),groups=new Map();
-  for(const e of S.ledger)remaining.set(e.sig,(remaining.get(e.sig)||0)+1);
+  const groups=new Map();
   let fresh=0;
-  for(const r of recs){
-    const matched=remaining.get(r.sig)||0;
-    if(matched){remaining.set(r.sig,matched-1);continue}
-    if(!groups.has(r.key))groups.set(r.key,{key:r.key,b:0,s:0,n:0,recs:[]});
+  for(const r of newRecords(recs)){
+    if(!groups.has(r.key))groups.set(r.key,{key:r.key,b:0,s:0,n:0,w:0,recs:[]});
     const group=groups.get(r.key);
     group[r.type==='buy'?'b':'s']++;
+    if(r.w)group.w++;
     group.recs.push(r);group.n++;fresh++;
   }
   if(!fresh){$('msg').textContent='새로 추가할 거래가 없어요.';return}
   cur=[...groups.values()].sort((a,b)=>b.n-a.n);
-  $('msg').textContent=`새로 추가할 거래 ${fresh}건 · ${cur.length}개 품목`;
+  const buys=cur.reduce((n,g)=>n+g.b,0),marked=cur.reduce((n,g)=>n+g.w,0);
+  $('msg').textContent=`새로 추가할 거래 ${fresh}건 · ${cur.length}개 품목 · 매수 W ${marked}건 / 1배 ${buys-marked}건`;
   drawGrp();
 };
 function drawGrp(){
-  $('grp').innerHTML='<div class="wrap"><table><tr><th></th><th>품목</th><th class="n">구매</th><th class="n">판매</th><th class="n">새로 추가</th></tr>'+
-  cur.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" ${S.tracked.includes(x.key)?'checked':''}></td><td>${esc(x.key)}</td><td class="n">${x.b}</td><td class="n">${x.s}</td><td class="n">${x.n}</td></tr>`).join('')+'</table></div>'+
+  $('grp').innerHTML='<div class="wrap"><table><tr><th></th><th>품목</th><th class="n">구매 W</th><th class="n">구매 1배</th><th class="n">판매</th><th class="n">새로 추가</th></tr>'+
+  cur.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" ${S.tracked.includes(x.key)?'checked':''}></td><td>${esc(x.key)}</td><td class="n">${x.w}</td><td class="n">${x.b-x.w}</td><td class="n">${x.s}</td><td class="n">${x.n}</td></tr>`).join('')+'</table></div>'+
   '<button class="btn" id="add">선택한 품목 장부에 추가</button><button class="btn ghost" id="all">전체 선택</button><button class="btn ghost" id="none">전체 해제</button>';
   const set=v=>document.querySelectorAll('#grp input').forEach(c=>c.checked=v);
   $('all').onclick=()=>set(true);$('none').onclick=()=>set(false);
   $('add').onclick=()=>{
+    const before=S;S={...S,ledger:[...S.ledger]};
     let n=0;const keep=S.tracked.filter(k=>!cur.some(x=>x.key===k));S.tracked=keep;
     document.querySelectorAll('#grp input').forEach(c=>{if(!c.checked)return;const x=cur[+c.dataset.i];S.tracked.push(x.key);
-      x.recs.slice().reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:true,source:"import"});n++})});
-    save();cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${n}건을 장부에 추가했어요.`;render();
+      x.recs.slice().reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:r.w,importedW:r.w,source:"import"});n++})});
+    if(!save()){S=before;return}
+    cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${n}건을 장부에 추가했어요.`;render();
   };
 }
 
