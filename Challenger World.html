@@ -183,7 +183,7 @@ h2{font-size:17px;margin:14px 0 8px}
 <label>기록 날짜<input type="date" id="bossDate" required max="9999-12-31"></label>
 </div>
 <div class="bar"><strong id="range"></strong><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
-<div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 한도가 차면 새로 선택한 보스가 수익이 가장 낮은 기본 항목을 대체해요. 난이도를 다시 누르면 해제돼요.</div>
+<div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 12개를 선택한 상태에서 다른 보스를 추가하려면 선택한 난이도를 다시 눌러 하나를 먼저 해제해 주세요.</div>
 <div class="bar"><b>주간 보스 · 최대 12개</b><select id="priceList" aria-label="가격표"><option value="0">2026.10.22 · 메장부</option><option value="1">2026.06.18 · 정심심</option></select></div>
 <div id="bossTables" class="pairs"></div>
 <div id="special" class="pairs"></div>
@@ -597,16 +597,17 @@ function chooseBoss(event){
   const name=row.dataset.name,{saved,pending,count}=context();
   if(saved.has(name))return;
   const level=event.target.dataset.level,b=pending.get(name);
-  let notice='';
   if(level){
     if(!levels(name).includes(level))return;
     if(b?.level===level)pending.delete(name);
     else{
       if(!b&&cycleOf(name)==='week'&&count>=12){
-        const lowest=[...pending.values()].filter(x=>x.auto).sort((a,b)=>a.total/a.party-b.total/b.party)[0];
-        if(!lowest)return redraw('주간 보스는 최대 12개예요. 다른 보스를 먼저 해제하세요.');
-        pending.delete(lowest.name);
-        notice=lowest.name+' 대신 '+name+' 선택';
+        const message=[...pending.values()].some(x=>cycleOf(x.name)==='week')
+          ?'주간 보스 12개를 모두 선택했어요. 다른 보스의 선택된 난이도를 눌러 먼저 해제해 주세요.'
+          :'주간 보스 12개가 이미 저장되어 있어요. 변경하려면 아래 수익 내역에서 해당 주의 보스 기록을 먼저 삭제해 주세요.';
+        $('bossResult').textContent=message;
+        alert(message);
+        return;
       }
       pending.set(name,{name,level,party:Math.min(+row.querySelector('select').value,maxParty(name,level)),total:priceFor(name,level)});
     }
@@ -618,7 +619,7 @@ function chooseBoss(event){
     if(!Number.isSafeInteger(total)||total<b.party)return redraw('금액을 확인해 주세요.');
     b.total=total;b.auto=false;
   }else return;
-  redraw(notice);
+  redraw();
 }
 for(const id of ['bossTables','special']){
   $(id).onclick=e=>{if(e.target.matches('button'))chooseBoss(e)};
