@@ -107,6 +107,17 @@ h2{font-size:17px;margin:14px 0 8px}
 #spentMsg{color:var(--acc);overflow-wrap:anywhere}
 #spentTotals b,#netIncome b:not(.dn,.up){color:var(--ink)}
 @media(max-width:600px){.payments{grid-template-columns:1fr}}
+
+#sale .quantity{display:grid;grid-template-columns:42px minmax(0,1fr) 42px auto;gap:6px;margin-top:6px}
+#sale .quantity .btn{padding:0 10px;height:42px;margin:0}
+#sale .step{font-size:21px}
+#sale #saleQty{text-align:center;font-size:18px;font-weight:600;appearance:textfield}
+#saleQty::-webkit-inner-spin-button,#saleQty::-webkit-outer-spin-button{appearance:none;margin:0}
+#sale #remaining{color:var(--acc);font-weight:600;margin:7px 0 0}
+#sale .actions{justify-content:flex-end;flex-wrap:wrap}
+#costHistory{margin:10px 0}
+#costHistory summary{color:var(--acc);cursor:pointer}
+#costHistory table{min-width:320px}
 </style>
 </head>
 <body>
@@ -210,6 +221,7 @@ h2{font-size:17px;margin:14px 0 8px}
 </section>
 
 <section id="inv"><div class="sum" id="stockSum"></div><div class="mute" id="missing"></div><div id="saleResult" role="status"></div><div class="wrap"><table id="stock"></table></div>
+<details id="costHistory"><summary id="costCount"></summary><div class="wrap"><table id="costItems"></table></div></details>
 <div class="panel">
 <h2>재고 제외 품목</h2>
 <p class="mute">판매만 하는 품목을 등록하면 재고 집계와 원가 누락 경고에서 제외해요. 판매 수익은 손익에 포함하며, 매수 기록이 있으면 해당 원가도 반영해요.</p>
@@ -224,13 +236,19 @@ h2{font-size:17px;margin:14px 0 8px}
 <form id="saleForm">
 <h2 id="saleTitle">원가 판매</h2>
 <p id="available"></p>
-<label for="saleQty">판매 수량</label>
-<div class="line"><input id="saleQty" type="number" min="1" required><button class="btn ghost" type="button" id="sellAll">전량</button></div>
+<label for="saleQty">판매 수량 (직접 입력 가능)</label>
+<div class="quantity">
+<button class="btn ghost step" type="button" id="less" aria-label="수량 1개 줄이기">−</button>
+<input id="saleQty" type="number" inputmode="numeric" min="1" step="1" required aria-describedby="remaining">
+<button class="btn ghost step" type="button" id="more" aria-label="수량 1개 늘리기">+</button>
+<button class="btn ghost" type="button" id="sellAll">전량</button>
+</div>
+<p id="remaining" role="status"></p>
 <label for="saleDay">판매일</label>
 <div class="line"><input type="date" required id="saleDay" max="9999-12-31"><label><input type="checkbox" id="noDay"> 날짜 모름</label></div>
 <output id="quote" aria-live="polite"></output>
 <p class="mute">높은 원가부터 차감해요. 수수료를 뺀 뒤 원가를 회수할 수 있는 최소 정수 단가로 계산해요. 실제로 판매한 뒤 장부에 기록하세요.</p>
-<div class="line"><button type="button" class="btn ghost" id="cancelSale">취소</button><button class="btn" id="recordSale">판매 내역 기록</button></div>
+<div class="line actions"><button type="button" class="btn ghost" id="cancelSale">취소</button><button class="btn" id="recordSale">판매 내역 기록</button></div>
 </form>
 </dialog>
 </main>
@@ -356,7 +374,13 @@ function updateSale(){
   const fail=msg=>{$('quote').textContent=msg;$('recordSale').disabled=true;return null};
   $('saleDay').disabled=$('noDay').checked;
   const qty=Number($('saleQty').value),date=$('noDay').checked?'':$('saleDay').value;
-  if(!Number.isSafeInteger(qty)||qty<1||qty>Number($('saleQty').max))return fail('보유 수량 안에서 1개 이상 입력해 주세요.');
+  const max=Number($('saleQty').max);
+  const valid=Number.isSafeInteger(qty)&&qty>=1&&qty<=max;
+  $('less').disabled=!valid||qty===1;
+  $('more').disabled=!valid||qty===max;
+  $('remaining').textContent=valid?'판매 후 재고 '+(max-qty).toLocaleString()+'개'+(qty===max?' (전량 판매)':''):'';
+  $('recordSale').textContent=valid?qty.toLocaleString()+'개 판매 기록':'판매 내역 기록';
+  if(!valid)return fail('보유 수량 안에서 1개 이상 입력해 주세요.');
   if(!date&&!$('noDay').checked)return fail('판매일을 선택해 주세요.');
   if(!(S.fee>=0&&S.fee<100))return fail('손익 탭에서 수수료를 0% 이상 100% 미만으로 설정해 주세요.');
   const e={id:S.seq+1,seq:S.seq+1,type:'sell',key:saleKey,name:saleKey,raw:saleKey,opts:'',w:false,date,qty,total:0,atCost:true};
@@ -382,6 +406,9 @@ function updateSale(){
 }
 $('stock').onclick=event=>{const b=event.target.closest('[data-sale]');if(b)openSale(b.dataset.sale)};
 $('saleForm').oninput=updateSale;
+$('less').onclick=()=>{$('saleQty').stepDown();updateSale()};
+$('more').onclick=()=>{$('saleQty').stepUp();updateSale()};
+$('saleQty').onclick=()=> $('saleQty').select();
 $('sellAll').onclick=()=>{$('saleQty').value=$('saleQty').max;updateSale()};
 $('cancelSale').onclick=()=>$('sale').close();
 $('saleForm').onsubmit=event=>{
@@ -642,6 +669,17 @@ function render(){
   const st=[];for(const k in R.lots){const q=R.lots[k].reduce((a,l)=>a+l.q,0),t=R.lots[k].reduce((a,l)=>a+l.q*l.u,0);if(q>0&&!ignored(k))st.push({k,q,t})}
   const quantity=st.reduce((sum,x)=>sum+x.q,0),value=Math.round(st.reduce((sum,x)=>sum+x.t,0));
   $('stockSum').innerHTML=`<div class="mute">보유 품목<b>${st.length.toLocaleString()}종</b></div><div class="mute">총 재고 수량<b>${quantity.toLocaleString()}개</b></div><div class="mute">총 재고 원가<b>${value.toLocaleString()} 메소</b></div>`;
+  const costs=new Map();
+  let saleCount=0,saleUnits=0;
+  for(const {e} of R.rows){
+    if(e.type!=='sell'||!e.atCost)continue;
+    const stats=costs.get(e.key)||{count:0,qty:0};
+    stats.count++;stats.qty+=e.qty;costs.set(e.key,stats);
+    saleCount++;saleUnits+=e.qty;
+  }
+  $('costCount').textContent='누적 원가 판매 · '+saleCount.toLocaleString()+'건 / '+saleUnits.toLocaleString()+'개';
+  $('costItems').innerHTML='<tr><th>품목</th><th class="n">판매 건수</th><th class="n">판매 수량</th></tr>'+
+    ([...costs].map(([name,v])=>`<tr><td>${esc(name)}</td><td class="n">${v.count.toLocaleString()}건</td><td class="n">${v.qty.toLocaleString()}개</td></tr>`).join('')||'<tr><td colspan="3" class="mute">원가 판매 내역이 없어요.</td></tr>');
   const missing=R.rows.filter(r=>r.miss&&!ignored(r.e.key));
   $('missing').textContent=missing.length?'매수 기록이 부족한 판매 '+missing.length+'건이 있어요. 재고가 실제와 다를 수 있으니 손익 탭에서 원가 없음 표시를 확인해 주세요.':'';
   $('stock').innerHTML='<tr><th>품목</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>판매</th></tr>'+(st.length?st.map(x=>`<tr><td>${esc(x.k)}</td><td class="n">${x.q.toLocaleString()}</td><td class="n">${fk(x.t/x.q)}</td><td class="n">${fk(x.t)}</td><td><button class="btn ghost" data-sale="${esc(x.k)}">원가 판매</button></td></tr>`).join(''):'<tr><td colspan="5" class="mute">남은 재고가 없어요.</td></tr>');
