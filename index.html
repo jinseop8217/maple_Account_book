@@ -53,7 +53,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div style="margin:12px 0;padding:12px;border:1px solid #8998a866;border-radius:10px">
 <button type="button" class="b" id="captureConnect">본섭 캡처 폴더 연결</button>
 <button type="button" class="b g" id="captureStop">연결 해제</button>
-<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 본섭 장부 캡처본 폴더를 연결하면 최신 TXT부터 모든 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다.</div></div>
+<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 본섭 장부 캡처본 폴더를 연결하면 일일 통합본과 개별 TXT에서 모든 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다. 통합본은 하루 한 번, 개별 TXT는 수시로 확인합니다.</div></div>
 <textarea id="paste" placeholder="경매장 원문 또는 장부 캡처본을 여기에 붙여넣으세요."></textarea>
 <div class="row"><button class="b" id="analyze">분석</button><button class="b g" id="commit" disabled>장부에 추가</button></div>
 <div id="prev"></div>
@@ -765,6 +765,11 @@ async function startCaptureSync(){
  let busy=false;
  async function sync(){
   if(busy||document.hidden)return;
+  if(navigator.locks)return navigator.locks.request('maple-capture-'+autoServer,{ifAvailable:true},lock=>lock?syncLocked():undefined);
+  return syncLocked();
+ }
+ async function syncLocked(){
+  if(busy||document.hidden)return;
   busy=true;button.disabled=stop.disabled=true;
   try{
    const state=await config();
@@ -774,24 +779,34 @@ async function startCaptureSync(){
    if(S.pend||$('paste').value.trim()){show('수동 입력을 마치면 자동 추가를 계속합니다.');return}
    const candidates=[];
    for await(const f of folder.values()){
-    if(f.kind==='file'&&/^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_\d+)?\.장부\.txt$/.test(f.name)){
+    if(f.kind==='file'&&/^\d{4}-\d\d-\d\d(?:_\d\d-\d\d-\d\d(_\d+)?|\.통합)\.장부\.txt$/.test(f.name)){
      candidates.push(f);
     }
    }
+   const now=new Date(),pad=n=>String(n).padStart(2,'0');
+   const today=[now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate())].join('-');
+   const isArchive=f=>f.name.endsWith('.통합.장부.txt');
    const cmp=(a,b)=>a.localeCompare(b,'en',{numeric:true});
    candidates.sort((a,b)=>cmp(a.name,b.name));
-   const list=state.last?candidates.filter(f=>cmp(f.name,state.last)>0):candidates.slice(-1);
+   // The archive cursor is independent of live files. A late rollover must not be skipped.
+   const previous=state.archiveLast||(state.last?.endsWith('.통합.장부.txt')?state.last:'');
+   const archives=state.archiveDay===today?[]:candidates.filter(f=>isArchive(f)&&f.name.slice(0,10)<today&&(!previous||cmp(f.name,previous)>0));
+   const live=candidates.filter(f=>!isArchive(f)&&(!state.last||cmp(f.name,state.last)>0));
+   const list=[...archives,...live];
    if(!list.length){show(state.message||'연결됨 · 새 장부 TXT를 기다립니다.');return}
    let count=0;
    for(const entry of list){
     const png=entry.name.replace(/\.장부\.txt$/,'.png');
-    try{await folder.getFileHandle(png)}catch(e){if(e.name==='NotFoundError')return;throw e}
+    if(!entry.name.endsWith('.통합.장부.txt'))try{await folder.getFileHandle(png)}catch(e){if(e.name==='NotFoundError')return;throw e}
     const file=await entry.getFile();
-    if(!file.size||file.size>4000000)throw Error('파일 크기 확인 필요');
+    if(!file.size||file.size>32000000)throw Error('파일 크기 확인 필요');
     const text=await file.text();
     if(S.pend||$('paste').value.trim())return;
     count+=await applyCapture(text,entry.name);
-    state.last=entry.name;
+    if(isArchive(entry)){
+     state.archiveLast=entry.name;
+     if(entry===archives.at(-1))state.archiveDay=today;
+    }else state.last=entry.name;
     state.message=entry.name+' · '+(count?count+'건 추가':'새 거래 없음');
     await config(state);show(state.message);
    }
