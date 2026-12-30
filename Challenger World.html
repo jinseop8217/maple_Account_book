@@ -129,9 +129,14 @@ h2{font-size:17px;margin:14px 0 8px}
 #logSort{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px}
 #editDialog :disabled{opacity:1;color:var(--mute);cursor:default}
 select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:5px;border-radius:6px}
-#stock .dropItem{color:var(--dn);border-color:var(--dn)}
-#stock input{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
-#stock td:nth-child(6){text-align:center}
+#stockLists .dropItem{color:var(--dn);border-color:var(--dn)}
+#stockLists input{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+#stockLists td:has(input),#stockLists th:not(.n):not(:first-child){text-align:center}
+#stockLists .btn{padding:4px 9px;margin:0 4px 0 0;font-size:14px}
+#stockLists td:last-child{text-align:center}
+#saleOnlyCount{margin-top:25px}
+#zeroBox{margin-top:18px} #zeroBox summary{cursor:pointer;color:var(--acc)}
+#stockLists .mute{margin:4px 0 10px}
 #removedBox{margin:16px 0}#removedBox summary{cursor:pointer;color:var(--acc)}
 #removedList>div{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
 </style>
@@ -245,9 +250,16 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 </section>
 
 <section id="inv"><div class="sum" id="stockSum"></div><div class="mute" id="missing"></div><div id="saleResult" role="status"></div><h2 id="itemCount">관리 품목</h2>
-<p class="mute">새 거래가 있는 품목부터 표시합니다. 판매전용은 매수와 재고를 제외하고 수수료를 뺀 판매액을 수익으로 계산합니다.</p>
+<p class="mute">재고가 0이 되어도 계속 볼 품목은 ‘항상 표시’를 선택하세요.</p>
 <div id="itemNotice" role="status"></div>
+<div id="stockLists">
 <div class="wrap"><table id="stock"></table></div>
+<h2 id="saleOnlyCount">판매전용</h2>
+<p class="mute">수수료를 뺀 판매액만 수익으로 계산합니다. 체크를 해제하면 일반 품목으로 돌아갑니다.</p>
+<div class="wrap"><table id="saleOnlyTable"></table></div>
+<details id="zeroBox"><summary id="zeroCount"></summary>
+<div class="wrap"><table id="zeroTable"></table></div></details>
+</div>
 <details id="removedBox"><summary id="removedCount"></summary><p class="mute">삭제한 품목은 손익과 재고에서 빠지고 새 거래도 가져오지 않습니다. 복원하면 삭제 전 기록이 돌아옵니다.</p><div id="removedList"></div></details>
 <details id="costHistory"><summary id="costCount"></summary><div class="wrap"><table id="costItems"></table></div></details>
 <div class="panel">
@@ -290,6 +302,7 @@ const save=()=>{try{const json=JSON.stringify(S);localStorage.setItem(K,json);ca
 const $=id=>document.getElementById(id);
 const al=n=>Object.hasOwn(S.alias,n)?S.alias[n]:n;
 function migrate(){
+ if(!Array.isArray(S.stockPins))S.stockPins=[];
  if(!Array.isArray(S.removedItems))S.removedItems=[];
  if(!Array.isArray(S.salesOnly))S.salesOnly=['쥬니퍼베리 씨앗'];
  S.ledger.forEach(e=>{e.raw=e.raw||e.key;e.key=al(e.name)});S.tracked=[...new Set(S.tracked.map(t=>{const e=S.ledger.find(x=>x.raw===t);return e?e.key:al(t)}))]}
@@ -755,6 +768,7 @@ $('bossLog').onclick=event=>{
 
 
 const itemID=k=>al(k).replace(/\s+/g,'');
+const pinned=k=>S.stockPins.some(x=>itemID(x)===itemID(k));
 const removed=k=>S.removedItems.some(x=>itemID(x)===itemID(k));
 const salesOnly=k=>S.salesOnly.some(x=>itemID(x)===itemID(k));
 const activeTrade=e=>!removed(e.key)&&(!salesOnly(e.key)||e.type==='sell');
@@ -766,13 +780,14 @@ function changeItem(k,action){
  const before=S;
  const toggle=arr=>arr.some(x=>itemID(x)===itemID(k))?arr.filter(x=>itemID(x)!==itemID(k)):[...arr,k];
  S={...S};
- if(action==='sales')S.salesOnly=toggle(S.salesOnly);
+ if(action==='pin')S.stockPins=toggle(S.stockPins);
+ else if(action==='sales')S.salesOnly=toggle(S.salesOnly);
  else S.removedItems=toggle(S.removedItems);
  if(!save()){S=before;return}
  F='';invalidateImport();render();
- $('itemNotice').textContent=k+' · '+(removed(k)?'삭제됨':salesOnly(k)?'판매전용':ignored(k)?'재고 제외':'일반');
+ $('itemNotice').textContent=k+' · '+(removed(k)?'삭제됨':salesOnly(k)?'판매전용':ignored(k)?'재고 제외':pinned(k)?'항상 표시':'일반');
 }
-function drawStock(st){
+function drawStock(st,by){
  const held=new Map(st.map(x=>[x.k,x]));
  const names=[...new Set([...S.ledger.map(r=>r.key),...S.tracked.map(al),...S.excluded.map(al)])].filter(k=>!removed(k));
  const stats=new Map();
@@ -781,18 +796,33 @@ function drawStock(st){
   const x=stats.get(e.key);x.n+=Number(activeTrade(e));x.last=Math.max(x.last,e.seq||0);
  }
  names.sort((a,b)=>(stats.get(b)?.last||0)-(stats.get(a)?.last||0)||a.localeCompare(b,'ko'));
- $('itemCount').textContent='관리 품목 '+names.length+'종';
- $('stock').innerHTML='<tr><th>품목</th><th class="n">거래</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>판매전용</th><th>관리</th></tr>'+names.map(k=>{
-  const x=held.get(k),sale=salesOnly(k),off=ignored(k),label=esc(k);
-  return `<tr><td>${label}</td><td class="n">${stats.get(k)?.n||0}건</td><td class="n">${sale?'판매전용':off?'제외':x?x.q.toLocaleString():'0'}</td><td class="n">${x?fk(x.t/x.q):'—'}</td><td class="n">${x?fk(x.t):'—'}</td><td><input type="checkbox" data-sales-only="${label}" aria-label="${label} 판매전용" ${sale?'checked':''}></td><td>${x?'<button class="btn ghost" data-sale="'+label+'">원가 판매</button> ':''}<button class="btn ghost dropItem" data-drop-item="${label}">삭제</button></td></tr>`;
- }).join('')+(names.length?'':'<tr><td colspan="7">등록한 품목이 없습니다.</td></tr>');
+ const normal=names.filter(k=>!salesOnly(k)&&!ignored(k));
+ const visible=normal.filter(k=>held.has(k)||pinned(k));
+ const zero=normal.filter(k=>!held.has(k)&&!pinned(k));
+ const sales=names.filter(salesOnly);
+ const drop=k=>`<button class="btn ghost dropItem" data-drop-item="${esc(k)}">삭제</button>`;
+ const check=(k,sale)=>`<input type="checkbox" data-${sale?'sales-only':'pin-stock'}="${esc(k)}" aria-label="${esc(k)} ${sale?'판매전용':'항상 표시'}" ${(sale?salesOnly(k):pinned(k))?'checked':''}>`;
+ $('itemCount').textContent='관리 품목 '+visible.length+'종';
+ $('stock').innerHTML='<tr><th>품목</th><th class="n">재고</th><th class="n">평균 원가</th><th class="n">총 원가</th><th>항상 표시</th><th>판매전용</th><th>관리</th></tr>'+visible.map(k=>{
+  const x=held.get(k),label=esc(k);
+  return `<tr><td>${label}</td><td class="n">${x?x.q.toLocaleString():'0'}</td><td class="n">${x?fk(x.t/x.q):'—'}</td><td class="n">${x?fk(x.t):'—'}</td><td>${check(k,false)}</td><td>${check(k,true)}</td><td>${x?'<button class="btn ghost" data-sale="'+label+'">원가 판매</button> ':''}${drop(k)}</td></tr>`;
+ }).join('')+(visible.length?'':'<tr><td colspan="7" class="mute">표시할 재고가 없습니다.</td></tr>');
+ $('saleOnlyCount').textContent='판매전용 '+sales.length+'종';
+ $('saleOnlyTable').innerHTML='<tr><th>품목</th><th class="n">판매 건수</th><th class="n">판매 수량</th><th class="n">판매 수령액</th><th>판매전용</th><th>관리</th></tr>'+sales.map(k=>{
+  const b=by[k];
+  return `<tr><td>${esc(k)}</td><td class="n">${(b?.n||0).toLocaleString()}건</td><td class="n">${(b?.q||0).toLocaleString()}</td><td class="n">${fk(b?.net||0)}</td><td>${check(k,true)}</td><td>${drop(k)}</td></tr>`;
+ }).join('')+(sales.length?'':'<tr><td colspan="6" class="mute">판매전용으로 지정한 품목이 없습니다.</td></tr>');
+ $('zeroCount').textContent='재고 없는 품목 '+zero.length+'종';
+ $('zeroTable').innerHTML='<tr><th>품목</th><th class="n">거래</th><th>항상 표시</th><th>판매전용</th><th>관리</th></tr>'+zero.map(k=>`<tr><td>${esc(k)}</td><td class="n">${stats.get(k)?.n||0}건</td><td>${check(k,false)}</td><td>${check(k,true)}</td><td>${drop(k)}</td></tr>`).join('');
+ $('zeroBox').hidden=!zero.length;
  $('removedCount').textContent='삭제한 품목 '+S.removedItems.length+'종';
  $('removedList').innerHTML=S.removedItems.map(k=>`<div>${esc(k)} <button class="btn ghost" data-recover="${esc(k)}">복원</button></div>`).join('');
 }
-$('stock').addEventListener('change',e=>{
+$('stockLists').addEventListener('change',e=>{
+ if(e.target.dataset.pinStock){const k=e.target.dataset.pinStock;e.target.checked=pinned(k);changeItem(k,'pin');return}
  if(e.target.dataset.salesOnly){const k=e.target.dataset.salesOnly;e.target.checked=salesOnly(k);changeItem(k,'sales')}
 });
-$('stock').addEventListener('click',e=>{if(e.target.dataset.dropItem)changeItem(e.target.dataset.dropItem,'remove')});
+$('stockLists').addEventListener('click',e=>{if(e.target.dataset.dropItem)changeItem(e.target.dataset.dropItem,'remove')});
 $('removedList').onclick=e=>{if(e.target.dataset.recover)changeItem(e.target.dataset.recover,'restore')};
 
 const ignored=key=>salesOnly(key)||S.excluded.some(n=>al(n)===key);
@@ -900,7 +930,7 @@ function render(){
     ([...costs].map(([name,v])=>`<tr><td>${esc(name)}</td><td class="n">${v.count.toLocaleString()}건</td><td class="n">${v.qty.toLocaleString()}개</td></tr>`).join('')||'<tr><td colspan="3" class="mute">원가 판매 내역이 없어요.</td></tr>');
   const missing=R.rows.filter(r=>r.miss&&!ignored(r.e.key));
   $('missing').textContent=missing.length?'매수 기록이 부족한 판매 '+missing.length+'건이 있어요. 재고가 실제와 다를 수 있으니 손익 탭에서 원가 없음 표시를 확인해 주세요.':'';
-  drawStock(st);
+  drawStock(st,R.by);
 }
 document.addEventListener('change',e=>{
   if(e.target.dataset.w)setW(e.target.checked,e.target.dataset.w);
@@ -928,7 +958,7 @@ $('imb').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);drafts.clear();
 if(!Array.isArray(data.ledger)||!Array.isArray(data.bosses??[])||!Array.isArray(data.excluded??[]))throw Error();
 if(data.expenses!==undefined&&(!Array.isArray(data.expenses)||!data.expenses.every(p=>typeof p.name==='string'&&typeof p.date==='string'&&validPayment(p))))throw Error();
-S={...S,expenses:[],bosses:[],excluded:[],removedItems:[],salesOnly:['쥬니퍼베리 씨앗'],...data};migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
+S={...S,expenses:[],bosses:[],excluded:[],removedItems:[],stockPins:[],salesOnly:['쥬니퍼베리 씨앗'],...data};migrate();save();render()}catch(x){alert('백업 파일을 읽지 못했어요.')}};r.readAsText(f)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')});
 /* Local capture import. Only the selected server folder is read. */
