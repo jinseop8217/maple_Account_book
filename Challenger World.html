@@ -157,7 +157,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div style="margin:12px 0;padding:12px;border:1px solid #8998a866;border-radius:10px">
 <button type="button" class="btn" id="captureConnect">챌섭 캡처 폴더 연결</button>
 <button type="button" class="btn ghost" id="captureStop">연결 해제</button>
-<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 챌섭 장부 캡처본 폴더를 연결하면 일일 통합본과 개별 TXT에서 삭제하지 않은 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다. 통합본은 하루 한 번, 개별 TXT는 수시로 확인합니다.</div></div>
+<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 챌섭 장부 캡처본 폴더를 연결하면 일일 통합본과 개별 TXT에서 삭제하지 않은 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다. 통합본은 하루 한 번, 개별 TXT는 1분마다 확인합니다.</div></div>
 <textarea id="ta" placeholder="장부 TXT 또는 경매장 거래 기록 붙여넣기"></textarea>
 <button class="btn" id="go">분석</button>
 <span id="msg" class="mute"></span>
@@ -1085,7 +1085,7 @@ async function startCaptureSync(){
  stop.onclick=async()=>{await config(null);show('연결 해제됨 · 기존 거래는 유지됩니다.')};
  if(!window.showDirectoryPicker){show('폴더 연결을 지원하는 데스크톱 브라우저에서 열어주세요.');return}
  document.addEventListener('visibilitychange',sync);
- setInterval(sync,10000);
+ setInterval(sync,60000);
  await sync();
 }
 

@@ -53,7 +53,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div style="margin:12px 0;padding:12px;border:1px solid #8998a866;border-radius:10px">
 <button type="button" class="b" id="captureConnect">본섭 캡처 폴더 연결</button>
 <button type="button" class="b g" id="captureStop">연결 해제</button>
-<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 본섭 장부 캡처본 폴더를 연결하면 일일 통합본과 개별 TXT에서 모든 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다. 통합본은 하루 한 번, 개별 TXT는 수시로 확인합니다.</div></div>
+<div style="margin-top:7px;font-size:13px" id="captureStatus" role="status">메이플 본섭 장부 캡처본 폴더를 연결하면 일일 통합본과 개별 TXT에서 모든 품목의 새 거래를 이 브라우저에 자동 추가합니다. 판매종료는 제외합니다. 통합본은 하루 한 번, 개별 TXT는 1분마다 확인합니다.</div></div>
 <textarea id="paste" placeholder="경매장 원문 또는 장부 캡처본을 여기에 붙여넣으세요."></textarea>
 <div class="row"><button class="b" id="analyze">분석</button><button class="b g" id="commit" disabled>장부에 추가</button></div>
 <div id="prev"></div>
@@ -826,7 +826,7 @@ async function startCaptureSync(){
  stop.onclick=async()=>{await config(null);show('연결 해제됨 · 기존 거래는 유지됩니다.')};
  if(!window.showDirectoryPicker){show('폴더 연결을 지원하는 데스크톱 브라우저에서 열어주세요.');return}
  document.addEventListener('visibilitychange',sync);
- setInterval(sync,10000);
+ setInterval(sync,60000);
  await sync();
 }
 
