@@ -134,8 +134,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 #stockLists td:has(input),#stockLists th:not(.n):not(:first-child){text-align:center}
 #stockLists .btn{padding:4px 9px;margin:0 4px 0 0;font-size:14px}
 #stockLists td:last-child{text-align:center}
-#saleOnlyCount{margin-top:25px}
-#zeroBox{margin-top:18px} #zeroBox summary{cursor:pointer;color:var(--acc)}
+#saleOnlyBox,#zeroBox{margin-top:18px} #saleOnlyBox summary,#zeroBox summary{cursor:pointer;color:var(--acc)}
 #stockLists .mute{margin:4px 0 10px}
 #removedBox{margin:16px 0}#removedBox summary{cursor:pointer;color:var(--acc)}
 #removedList>div{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
@@ -254,9 +253,9 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div id="itemNotice" role="status"></div>
 <div id="stockLists">
 <div class="wrap"><table id="stock"></table></div>
-<h2 id="saleOnlyCount">판매전용</h2>
+<details id="saleOnlyBox"><summary id="saleOnlyCount">판매전용</summary>
 <p class="mute">수수료를 뺀 판매액만 수익으로 계산합니다. 체크를 해제하면 일반 품목으로 돌아갑니다.</p>
-<div class="wrap"><table id="saleOnlyTable"></table></div>
+<div class="wrap"><table id="saleOnlyTable"></table></div></details>
 <details id="zeroBox"><summary id="zeroCount"></summary>
 <div class="wrap"><table id="zeroTable"></table></div></details>
 </div>
@@ -814,6 +813,7 @@ function drawStock(st,by){
  }).join('')+(sales.length?'':'<tr><td colspan="6" class="mute">판매전용으로 지정한 품목이 없습니다.</td></tr>');
  $('zeroCount').textContent='재고 없는 품목 '+zero.length+'종';
  $('zeroTable').innerHTML='<tr><th>품목</th><th class="n">거래</th><th>항상 표시</th><th>판매전용</th><th>관리</th></tr>'+zero.map(k=>`<tr><td>${esc(k)}</td><td class="n">${stats.get(k)?.n||0}건</td><td>${check(k,false)}</td><td>${check(k,true)}</td><td>${drop(k)}</td></tr>`).join('');
+ $('saleOnlyBox').hidden=!sales.length;
  $('zeroBox').hidden=!zero.length;
  $('removedCount').textContent='삭제한 품목 '+S.removedItems.length+'종';
  $('removedList').innerHTML=S.removedItems.map(k=>`<div>${esc(k)} <button class="btn ghost" data-recover="${esc(k)}">복원</button></div>`).join('');
