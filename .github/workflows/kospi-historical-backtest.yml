@@ -1,0 +1,61 @@
+name: Historical KOSPI TIGER 200 data validation
+on:
+  push:
+    branches: [analysis-kospi-2023-2026]
+    paths: ['.github/workflows/kospi-historical-backtest.yml']
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Read unadjusted historical closing prices
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.parse,ast,json,datetime,re,collections
+          from zoneinfo import ZoneInfo
+          z=ZoneInfo('Asia/Seoul')
+          def get(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://finance.naver.com/'})
+              with urllib.request.urlopen(req,timeout=25) as res: return res.read().decode('utf-8-sig').strip()
+          def naver(symbol):
+              q=urllib.parse.urlencode(dict(symbol=symbol,requestType=1,startTime='20230101',endTime='20251231',timeframe='day'))
+              raw=get('https://api.finance.naver.com/siseJson.naver?'+q)
+              try: rows=json.loads(raw)
+              except ValueError: rows=ast.literal_eval(re.sub(r'\bnull\b','None',raw))
+              out={}
+              for row in rows[1:]:
+                  d=datetime.datetime.strptime(str(row[0]),'%Y%m%d').date().isoformat()
+                  assert d not in out
+                  out[d]=float(str(row[4]).replace(',',''))
+              return out
+          def yahoo(symbol):
+              start=int(datetime.datetime(2023,1,1,tzinfo=z).timestamp())
+              end=int(datetime.datetime(2026,1,1,tzinfo=z).timestamp())
+              q=urllib.parse.urlencode(dict(period1=start,period2=end,interval='1d',events='history',includeAdjustedClose='true'))
+              for host in ('query1.finance.yahoo.com','query2.finance.yahoo.com'):
+                  try:
+                      obj=json.loads(get('https://'+host+'/v8/finance/chart/'+symbol+'?'+q))['chart']['result'][0]
+                      out={}
+                      for ts,p in zip(obj['timestamp'],obj['indicators']['quote'][0]['close']):
+                          if p is not None:
+                              d=datetime.datetime.fromtimestamp(ts,z).date().isoformat()
+                              if '2023-01-01'<=d<='2025-12-31': out[d]=float(p)
+                      assert len(out)>700
+                      return out
+                  except Exception as e: print(host,repr(e))
+              raise RuntimeError('Yahoo data unavailable')
+          idx=naver('KOSPI'); etf=yahoo('102110.KS')
+          assert set(idx)==set(etf),(len(idx),len(etf),sorted(set(idx)^set(etf)))
+          for year,last in [('2023',2655.28),('2024',2399.49),('2025',4214.17)]:
+              d=max(d for d in idx if d.startswith(year))
+              assert abs(idx[d]-last)<.011,(d,idx[d],last)
+          groups=collections.defaultdict(list)
+          for d in sorted(idx):
+              assert idx[d]>0 and etf[d]>0 and etf[d].is_integer()
+              groups[d[:7]].append([d,round(idx[d],2),int(etf[d])])
+          for m,rs in groups.items():
+              print('CLOSE_ROWS '+json.dumps(rs,separators=(',',':')))
+          print('VALIDATED_COUNT',len(idx))
+          PY
