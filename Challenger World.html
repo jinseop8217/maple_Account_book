@@ -125,6 +125,10 @@ h2{font-size:17px;margin:14px 0 8px}
 #manage .x,#led .x{padding:6px}
 #manage .edit,#led .edit{font-weight:600}
 #manual .wrap{max-height:55vh}
+#tradeSources{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#tradeSources button{font:inherit;font-size:14px;cursor:pointer;border-radius:8px;padding:7px 12px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+#tradeSources button[aria-pressed=true]{color:var(--bg);background:var(--acc);border-color:var(--acc)}
+#tradeHint{margin:6px 0;font-size:14px}
 #manage th{position:sticky;top:0;background:var(--card)}
 #logSort{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px}
 #editDialog :disabled{opacity:1;color:var(--mute);cursor:default}
@@ -187,7 +191,12 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <span id="result" role="status"></span>
 </form>
 <h2>거래 관리</h2>
-<p class="mute">직접 입력한 거래는 단가 수정과 삭제가 가능해요. 가져온 거래는 매수 W만 변경할 수 있어요. 이전 기록은 입력 경로를 한 번 지정해 주세요.</p>
+<div id="tradeSources" role="group" aria-label="거래 입력 경로">
+<button type="button" data-list="manual" aria-controls="manage">직접 입력</button>
+<button type="button" data-list="import" aria-controls="manage">가져오기</button>
+<button type="button" data-list="legacy" aria-controls="manage" hidden>경로 미지정</button>
+</div>
+<p id="tradeHint" class="mute"></p>
 <div id="entryNotice" role="status"></div>
 <div class="wrap"><table id="manage"></table></div>
 </section>
@@ -449,10 +458,38 @@ function deleteTransaction(e){
   invalidateImport();render();$('result').textContent='';
   changeNotice(e.name+' 거래를 삭제했어요.');
 }
+let tradeList='manual';
+const tradeLabels={manual:'직접 입력',import:'가져오기',legacy:'경로 미지정'};
+const tradeHints={
+  manual:'직접 입력한 거래는 단가를 수정하거나 삭제할 수 있어요.',
+  import:'붙여넣기와 폴더 연동으로 가져온 거래예요. 매수 W만 변경할 수 있어요.',
+  legacy:'이전 거래의 입력 경로를 지정하면 해당 목록으로 이동해요.'
+};
+$('tradeSources').onclick=event=>{
+  const next=event.target.dataset.list;
+  if(!next||next===tradeList)return;
+  tradeList=next;
+  $('entryNotice').textContent='';
+  drawTransactions();
+  $('manage').parentElement.scrollTo(0,0);
+};
 function drawTransactions(){
-  const list=S.ledger.filter(e=>activeTrade(e)&&!e.atCost).slice().reverse();
-  $('manage').innerHTML='<tr><th>관리</th><th>W</th><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">총액</th></tr>'+
-    (list.map(e=>`<tr><td>${transactionActions(e)}</td><td>${wField(e)}</td><td>${esc(e.date||'날짜 미상')}</td><td>${e.type==='buy'?'매수':'매도'}</td><td>${esc(e.name)}${e.opts?' · '+esc(e.opts):''}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${e.total.toLocaleString()}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">등록한 거래가 없어요.</td></tr>');
+  const lists={manual:[],import:[],legacy:[]};
+  for(const e of S.ledger){
+    if(!activeTrade(e)||e.atCost)continue;
+    lists[manualTrade(e)?'manual':e.source==='import'?'import':'legacy'].push(e);
+  }
+  if(tradeList==='legacy'&&!lists.legacy.length)tradeList='manual';
+  for(const button of $('tradeSources').querySelectorAll('button')){
+    const key=button.dataset.list,count=lists[key].length;
+    button.hidden=key==='legacy'&&!count;
+    button.textContent=tradeLabels[key]+' '+count.toLocaleString()+'건';
+    button.setAttribute('aria-pressed',String(tradeList===key));
+  }
+  $('tradeHint').textContent=tradeHints[tradeList];
+  const list=lists[tradeList].reverse(),management=tradeList!=='import';
+  $('manage').innerHTML='<tr>'+(management?'<th>관리</th>':'')+'<th>W</th><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">총액</th></tr>'+
+    (list.map(e=>`<tr>${management?'<td>'+transactionActions(e)+'</td>':''}<td>${wField(e)}</td><td>${esc(e.date||'날짜 미상')}</td><td>${e.type==='buy'?'매수':'매도'}</td><td>${esc(e.name)}${e.opts?' · '+esc(e.opts):''}</td><td class="n">${e.qty.toLocaleString()}</td><td class="n">${(e.total/e.qty).toLocaleString()}</td><td class="n">${e.total.toLocaleString()}</td></tr>`).join('')||`<tr><td colspan="${management?8:7}" class="mute">이 목록에 거래가 없어요.</td></tr>`);
 }
 
 function manualValues(){
@@ -481,9 +518,9 @@ $('entry').onsubmit=event=>{
   if(!name||!ok||(!editing&&!date&&!$('unknown').checked)){
     $('result').textContent='품목명과 날짜, 수량, 단가를 확인해 주세요.';return;
   }
+  const old=editing,opts=old?.opts||'',raw=name+(opts?' '+opts:''),key=al(name),sig=[type,raw,qty,total,date].join('|');
   if(removed(key))return alert('재고 탭의 삭제한 품목에서 먼저 복원하세요.');
   if(type==='buy'&&salesOnly(key))return alert('재고에서 판매전용을 해제한 후 매수를 입력하세요.');
-  const old=editing,opts=old?.opts||'',raw=name+(opts?' '+opts:''),key=al(name),sig=[type,raw,qty,total,date].join('|');
   if((!old||sig!==old.sig)&&S.ledger.some(e=>e!==old&&e.sig===sig)&&!confirm('동일한 거래가 이미 있어요. 계속 저장할까요?'))return;
   const before=S;
   const row=old?{...old,total,sig}:{id:S.seq+1,seq:S.seq+1,source:'manual',type,date,name,opts,raw,key,qty,total,sig,w};
@@ -496,7 +533,7 @@ $('entry').onsubmit=event=>{
     if(F===old.key)F=key;
     closeEdit();render();changeNotice(name+' '+qty.toLocaleString()+'개 거래의 단가를 수정했어요.');
   }else{
-    F='';$('unit').value='';$('count').value='1';render();changeNotice('');
+    tradeList='manual';F='';$('unit').value='';$('count').value='1';render();$('manage').parentElement.scrollTo(0,0);changeNotice('');
     $('result').textContent=key+' '+qty.toLocaleString()+'개 '+(type==='buy'?'매수':'매도')+' 내역을 추가했어요.';
   }
 };
@@ -939,6 +976,7 @@ document.addEventListener('change',e=>{
     if(!row||row.source||row.atCost||!['manual','import'].includes(source))return;
     if(!confirm(row.name+' 거래를 '+(source==='manual'?'직접 입력':'가져오기')+'로 지정할까요? 지정 후에는 입력 경로를 바꿀 수 없어요.')){e.target.value='';return}
     row.source=source;
+    if(tradeList==='legacy'&&S.ledger.filter(x=>activeTrade(x)&&!x.atCost&&!x.source).length===0)tradeList=source;
     if(!save())delete row.source;
     render();
   }
