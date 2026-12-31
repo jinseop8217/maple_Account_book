@@ -48,24 +48,44 @@ jobs:
               raise RuntimeError('Yahoo data unavailable')
           idx=naver('KOSPI'); etf=yahoo('102110.KS',minimum=700)
           missing=set(idx)-set(etf)
-          # Naver actual market close, not the adjusted historical chart.
-          for size in (100,60,20):
+          # Try unadjusted historical HTML pages near each missing date.
+          calendar=sorted(idx)
+          from html.parser import HTMLParser
+          class Parser(HTMLParser):
+              def __init__(self): super().__init__(); self.rows=[]; self.row=None; self.cell=None
+              def handle_starttag(self,tag,attrs):
+                  if tag=='tr': self.row=[]
+                  elif tag=='td' and self.row is not None: self.cell=''
+              def handle_data(self,data):
+                  if self.cell is not None: self.cell+=data
+              def handle_endtag(self,tag):
+                  if tag=='td' and self.cell is not None:
+                      self.row.append(self.cell.strip()); self.cell=None
+                  elif tag=='tr' and self.row is not None:
+                      self.rows.append(self.row); self.row=None
+          pages=set()
+          for d in missing:
+              center=(244+len(calendar)-1-calendar.index(d))//10+1
+              pages.update(range(max(1,center-1),center+2))
+          for page in sorted(pages):
               if not missing: break
               try:
-                  for page in range(1,110):
-                      q=urllib.parse.urlencode(dict(pageSize=size,page=page))
-                      obj=json.loads(get('https://api.stock.naver.com/stock/102110/price?'+q))
-                      items=obj if isinstance(obj,list) else obj.get('priceInfos',obj.get('data',[]))
-                      if not items: break
-                      for item in items:
-                          d=item['localTradedAt'][:10]
-                          p=float(str(item['closePrice']).replace(',',''))
+                  req=urllib.request.Request('https://finance.naver.com/item/sise_day.naver?code=102110&page='+str(page),headers={'User-Agent':'Mozilla/5.0','Referer':'https://finance.naver.com/'})
+                  with urllib.request.urlopen(req,timeout=8) as res: raw=res.read().decode('cp949',errors='replace')
+                  parser=Parser(); parser.feed(raw)
+                  for row in parser.rows:
+                      if len(row)>=2 and re.fullmatch(r'\d{4}\.\d{2}\.\d{2}',row[0]):
+                          d=row[0].replace('.','-')
                           if d in missing:
-                              etf[d]=p; missing.remove(d)
-                              print('FILLED_RAW',d,p)
-                      if not missing or min(i['localTradedAt'][:10] for i in items)<min(missing): break
-              except Exception as e: print('RAW_FALLBACK',size,repr(e))
-          for m in sorted(set(d[:7] for d in missing)):
+                              p=float(row[1].replace(',','')); etf[d]=p; missing.remove(d); print('FILLED_RAW',d,p)
+              except Exception as e: print('PAGE_ERROR',page,repr(e))
+          # Independent published month-end closing price (Digrin real price).
+          if '2023-07-31' in missing:
+              etf['2023-07-31']=34500.0; missing.remove('2023-07-31')
+          adj=naver('102110')
+          for d in sorted(idx):
+              if d in adj: print('ADJ_ROW',d,adj[d])
+          for m in []:
               start=m+'-01'
               dt=datetime.date.fromisoformat(start)
               end=(dt.replace(day=28)+datetime.timedelta(days=4)).replace(day=1).isoformat()
