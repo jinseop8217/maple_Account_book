@@ -30,9 +30,9 @@ jobs:
                   assert d not in out
                   out[d]=float(str(row[4]).replace(',',''))
               return out
-          def yahoo(symbol):
-              start=int(datetime.datetime(2023,1,1,tzinfo=z).timestamp())
-              end=int(datetime.datetime(2026,1,1,tzinfo=z).timestamp())
+          def yahoo(symbol,start_date='2023-01-01',end_date='2026-01-01',minimum=1):
+              start=int(datetime.datetime.fromisoformat(start_date).replace(tzinfo=z).timestamp())
+              end=int(datetime.datetime.fromisoformat(end_date).replace(tzinfo=z).timestamp())
               q=urllib.parse.urlencode(dict(period1=start,period2=end,interval='1d',events='history',includeAdjustedClose='true'))
               for host in ('query1.finance.yahoo.com','query2.finance.yahoo.com'):
                   try:
@@ -42,11 +42,21 @@ jobs:
                           if p is not None:
                               d=datetime.datetime.fromtimestamp(ts,z).date().isoformat()
                               if '2023-01-01'<=d<='2025-12-31': out[d]=float(p)
-                      assert len(out)>700
+                      assert len(out)>=minimum
                       return out
                   except Exception as e: print(host,repr(e))
               raise RuntimeError('Yahoo data unavailable')
-          idx=naver('KOSPI'); etf=yahoo('102110.KS')
+          idx=naver('KOSPI'); etf=yahoo('102110.KS',minimum=700)
+          missing=set(idx)-set(etf)
+          for m in sorted(set(d[:7] for d in missing)):
+              start=m+'-01'
+              dt=datetime.date.fromisoformat(start)
+              end=(dt.replace(day=28)+datetime.timedelta(days=4)).replace(day=1).isoformat()
+              more=yahoo('102110.KS',start,end)
+              for d,p in more.items():
+                  if d in etf: assert etf[d]==p,(d,etf[d],p)
+                  if d in idx: etf[d]=p
+          print('MISSING_AFTER_RETRY',sorted(set(idx)-set(etf)))
           assert set(idx)==set(etf),(len(idx),len(etf),sorted(set(idx)^set(etf)))
           for year,last in [('2023',2655.28),('2024',2399.49),('2025',4214.17)]:
               d=max(d for d in idx if d.startswith(year))
