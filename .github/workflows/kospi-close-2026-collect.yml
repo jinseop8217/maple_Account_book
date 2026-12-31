@@ -31,14 +31,49 @@ jobs:
                   assert '2026-01-01'<=d<='2026-12-30' and price>0 and d not in out
                   out[d]=price
               return out
+          def raw_etf():
+              from zoneinfo import ZoneInfo
+              start=int(datetime.datetime(2026,1,1,tzinfo=ZoneInfo('Asia/Seoul')).timestamp())
+              end=int(datetime.datetime(2026,12,31,tzinfo=ZoneInfo('Asia/Seoul')).timestamp())
+              q=urllib.parse.urlencode(dict(period1=start,period2=end,interval='1d',events='history',includeAdjustedClose='true'))
+              for host in ('query1.finance.yahoo.com','query2.finance.yahoo.com'):
+                  try:
+                      url='https://'+host+'/v8/finance/chart/102110.KS?'+q
+                      req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
+                      with urllib.request.urlopen(req,timeout=25) as response:
+                          obj=json.load(response)['chart']['result'][0]
+                      out={}
+                      for ts,p in zip(obj['timestamp'],obj['indicators']['quote'][0]['close']):
+                          d=datetime.datetime.fromtimestamp(ts,ZoneInfo('Asia/Seoul')).date().isoformat()
+                          if '2026-01-01'<=d<='2026-12-30' and p is not None:
+                              out[d]=float(p)
+                      assert len(out)==244 and out['2026-01-02']==62715 and out['2026-12-30']==80460
+                      print('ETF_SOURCE',host,'quote.close')
+                      return out
+                  except Exception as ex:
+                      print('Yahoo attempt failed',host,repr(ex))
+              out={}
+              for page in range(1,14):
+                  url='https://api.stock.naver.com/stock/102110/price?'+urllib.parse.urlencode(dict(pageSize=20,page=page))
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://m.stock.naver.com/'})
+                  with urllib.request.urlopen(req,timeout=15) as response:
+                      items=json.load(response)
+                  if isinstance(items,dict): items=items.get('priceInfos',items.get('data',[]))
+                  for item in items:
+                      d=item['localTradedAt'][:10]
+                      if '2026-01-01'<=d<='2026-12-30':
+                          out[d]=float(item['closePrice'].replace(',',''))
+              assert len(out)==244 and out['2026-01-02']==62715 and out['2026-12-30']==80460
+              print('ETF_SOURCE api.stock.naver.com closePrice')
+              return out
           idx=load('KOSPI')
-          etf=load('102110')
+          etf=raw_etf()
           assert set(idx)==set(etf) and len(idx)==244, (len(idx),len(etf),sorted(set(idx)^set(etf)))
           assert abs(idx['2026-12-30']-5177.80)<.011 and etf['2026-12-30']==80460
-          print('FIRST_ROW',idx['2026-01-02'],etf['2026-01-02'])
+          assert abs(idx['2026-01-02']-4309.63)<.011 and etf['2026-01-02']==62715
           checks=[('2026-01-30',5224.36,77160),('2026-02-27',6244.13,94045),('2026-03-31',5052.46,75375),('2026-04-30',6598.87,99970),('2026-05-29',8476.15,134960),('2026-06-30',8476.48,138670),('2026-07-31',6595.45,109520),('2026-08-31',6820.02,107875),('2026-09-30',6838.04,109900),('2026-10-30',5730.74,90640),('2026-11-30',5221.17,81505)]
           for d,i,p in checks:
-              print('MONTH_CHECK',d,idx[d],etf[d],i,p,abs(idx[d]-i)<.011 and etf[d]==p)
+              assert abs(idx[d]-i)<.011 and etf[d]==p,(d,idx[d],etf[d],i,p)
           bymonth=collections.defaultdict(list)
           for d in sorted(idx):
               assert etf[d].is_integer(),(d,etf[d])
