@@ -15,14 +15,14 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import urllib.request, urllib.parse, ast, json, datetime, collections
+          import urllib.request, urllib.parse, ast, json, datetime, collections, re
           def load(symbol):
               q=urllib.parse.urlencode(dict(symbol=symbol,requestType=1,startTime='20260101',endTime='20261230',timeframe='day'))
               req=urllib.request.Request('https://api.finance.naver.com/siseJson.naver?'+q,headers={'User-Agent':'Mozilla/5.0','Referer':'https://finance.naver.com/'})
               with urllib.request.urlopen(req,timeout=25) as response:
-                  body=response.read().decode('utf-8-sig')
+                  body=response.read().decode('utf-8-sig').strip()
               try: rows=json.loads(body)
-              except json.JSONDecodeError: rows=ast.literal_eval(body)
+              except json.JSONDecodeError: rows=ast.literal_eval(re.sub(r'\bnull\b', 'None', body))
               assert isinstance(rows,list) and len(rows)>200, (symbol,len(rows))
               out={}
               for row in rows[1:]:
