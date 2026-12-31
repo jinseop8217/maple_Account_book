@@ -1,0 +1,49 @@
+name: Collect public 2026 KOSPI and TIGER 200 closes
+on:
+  push:
+    paths:
+      - '.github/workflows/kospi-close-2026-collect.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read and validate public historical closes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, ast, json, datetime, collections
+          def load(symbol):
+              q=urllib.parse.urlencode(dict(symbol=symbol,requestType=1,startTime='20260101',endTime='20261230',timeframe='day'))
+              req=urllib.request.Request('https://api.finance.naver.com/siseJson.naver?'+q,headers={'User-Agent':'Mozilla/5.0','Referer':'https://finance.naver.com/'})
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  body=response.read().decode('utf-8-sig')
+              try: rows=json.loads(body)
+              except json.JSONDecodeError: rows=ast.literal_eval(body)
+              assert isinstance(rows,list) and len(rows)>200, (symbol,len(rows))
+              out={}
+              for row in rows[1:]:
+                  d=datetime.datetime.strptime(str(row[0]),'%Y%m%d').date().isoformat()
+                  price=float(str(row[4]).replace(',',''))
+                  assert '2026-01-01'<=d<='2026-12-30' and price>0 and d not in out
+                  out[d]=price
+              return out
+          idx=load('KOSPI')
+          etf=load('102110')
+          assert set(idx)==set(etf) and len(idx)==244, (len(idx),len(etf),sorted(set(idx)^set(etf)))
+          assert abs(idx['2026-12-30']-5177.80)<.011 and etf['2026-12-30']==80460
+          assert abs(idx['2026-01-02']-4309.63)<.011 and etf['2026-01-02']==62715
+          checks=[('2026-01-30',5224.36,77160),('2026-02-27',6244.13,94045),('2026-03-31',5052.46,75375),('2026-04-30',6598.87,99970),('2026-05-29',8476.15,134960),('2026-06-30',8476.48,138670),('2026-07-31',6595.45,109520),('2026-08-31',6820.02,107875),('2026-09-30',6838.04,109900),('2026-10-30',5730.74,90640),('2026-11-30',5221.17,81505)]
+          for d,i,p in checks:
+              assert abs(idx[d]-i)<.011 and etf[d]==p,(d,idx[d],etf[d],i,p)
+          bymonth=collections.defaultdict(list)
+          for d in sorted(idx):
+              assert etf[d].is_integer(),(d,etf[d])
+              bymonth[d[:7]].append([d,round(idx[d],2),int(etf[d])])
+          for month, rows in sorted(bymonth.items()):
+              print('CLOSE_ROWS '+json.dumps(rows,separators=(',',':')))
+          print('VALIDATED_COUNT',len(idx))
+          PY
