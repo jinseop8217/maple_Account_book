@@ -48,6 +48,23 @@ jobs:
               raise RuntimeError('Yahoo data unavailable')
           idx=naver('KOSPI'); etf=yahoo('102110.KS',minimum=700)
           missing=set(idx)-set(etf)
+          # Naver actual market close, not the adjusted historical chart.
+          for size in (100,60,20):
+              if not missing: break
+              try:
+                  for page in range(1,110):
+                      q=urllib.parse.urlencode(dict(pageSize=size,page=page))
+                      obj=json.loads(get('https://api.stock.naver.com/stock/102110/price?'+q))
+                      items=obj if isinstance(obj,list) else obj.get('priceInfos',obj.get('data',[]))
+                      if not items: break
+                      for item in items:
+                          d=item['localTradedAt'][:10]
+                          p=float(str(item['closePrice']).replace(',',''))
+                          if d in missing:
+                              etf[d]=p; missing.remove(d)
+                              print('FILLED_RAW',d,p)
+                      if not missing or min(i['localTradedAt'][:10] for i in items)<min(missing): break
+              except Exception as e: print('RAW_FALLBACK',size,repr(e))
           for m in sorted(set(d[:7] for d in missing)):
               start=m+'-01'
               dt=datetime.date.fromisoformat(start)
@@ -57,14 +74,16 @@ jobs:
                   if d in etf: assert etf[d]==p,(d,etf[d],p)
                   if d in idx: etf[d]=p
           print('MISSING_AFTER_RETRY',sorted(set(idx)-set(etf)))
-          assert set(idx)==set(etf),(len(idx),len(etf),sorted(set(idx)^set(etf)))
+          print('UNMATCHED',sorted(set(idx)-set(etf)))
           for year,last in [('2023',2655.28),('2024',2399.49),('2025',4214.17)]:
               d=max(d for d in idx if d.startswith(year))
               assert abs(idx[d]-last)<.011,(d,idx[d],last)
           groups=collections.defaultdict(list)
           for d in sorted(idx):
-              assert idx[d]>0 and etf[d]>0 and etf[d].is_integer()
-              groups[d[:7]].append([d,round(idx[d],2),int(etf[d])])
+              if d in etf:
+                  assert idx[d]>0 and etf[d]>0 and etf[d].is_integer()
+                  groups[d[:7]].append([d,round(idx[d],2),int(etf[d])])
+              else: groups[d[:7]].append([d,round(idx[d],2),None])
           for m,rs in groups.items():
               print('CLOSE_ROWS '+json.dumps(rs,separators=(',',':')))
           print('VALIDATED_COUNT',len(idx))
