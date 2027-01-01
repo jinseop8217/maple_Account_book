@@ -130,7 +130,11 @@ h2{font-size:17px;margin:14px 0 8px}
 #tradeSources button[aria-pressed=true]{color:var(--bg);background:var(--acc);border-color:var(--acc)}
 #tradeHint{margin:6px 0;font-size:14px}
 #manage th{position:sticky;top:0;background:var(--card)}
-#logSort{font:inherit;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px}
+#weekNav{display:grid;grid-template-columns:repeat(2,minmax(76px,1fr));gap:6px}
+#weekNav #now{grid-column:1/-1}
+#bossLog{min-width:0}
+#bossLog td{white-space:normal;word-break:keep-all}
+#bossLog .selectedWeek{background:var(--bg);color:var(--acc);font-weight:600}
 #editDialog :disabled{opacity:1;color:var(--mute);cursor:default}
 select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:5px;border-radius:6px}
 #stockLists .dropItem{color:var(--dn);border-color:var(--dn)}
@@ -203,7 +207,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 
 <section id="boss">
 <div class="panel" id="picker">
-<div class="bar"><h2>보스 선택 <span id="countBoss"></span></h2><div><button id="last" class="btn ghost">이전 주</button> <button id="nextWeek" class="btn ghost">다음 주</button> <button id="now" class="btn ghost">이번 주</button></div></div>
+<div class="bar"><h2>보스 선택 <span id="countBoss"></span></h2><div id="weekNav"><button id="last" class="btn ghost">지난주</button><button id="nextWeek" class="btn ghost">다음주</button><button id="now" class="btn">이번주</button></div></div>
 <div class="fields" style="grid-template-columns:1fr">
 <label>기록 주차<select id="bossWeek" required></select></label>
 </div>
@@ -218,7 +222,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 가격표 <a href="https://maplebosscalc.com/guide/crystal-prices.html">메장부</a> · <a href="https://everymaple.com/boss">힐데 보상</a></small>
 </div>
 <div class="sum" id="bossSum"></div>
-<div class="bar"><h2>전체 보스 수익 내역</h2><select id="logSort" aria-label="보스 수익 내역 정렬"><option value="income">수익 높은 순</option><option value="date">최신순</option></select></div>
+<h2>주차별 보스 수익</h2>
 <div class="wrap"><table id="bossLog"></table></div>
 </section>
 <section id="spend">
@@ -848,18 +852,17 @@ function drawBoss(){
   const start=weekStart(date);
   $('bossSum').innerHTML=card(weekLabel(start).split('(')[0]+' 주간 보스',S.bosses.filter(b=>b.cycle==='week'&&weekStart(b.date)===start))+
     card('선택 주 월간 보스',S.bosses.filter(b=>b.cycle==='month'&&weekStart(b.date)===start))+card('선택 주 힐데',S.bosses.filter(b=>b.cycle==='season'&&weekStart(b.date)===start))+card('누적 보스 수익',S.bosses);
-  $('bossLog').innerHTML='<tr><th>기록 주차</th><th>구분</th><th>보스</th><th>인원</th><th class="n">내 수익 (메소)</th><th></th></tr>'+
-    (S.bosses.map((b,i)=>({b,i})).sort((x,y)=>($('logSort').value==='income'?y.b.amount-x.b.amount:0)||y.b.date.localeCompare(x.b.date)||y.i-x.i).map(({b,i})=>
-    `<tr><td>${weekLabel(b.date)}</td><td>${b.cycle==='month'?'월간 · '+b.date.slice(0,7):b.cycle==='season'?'시즌':'주간'}</td><td>${esc(b.level)} ${esc(b.name)}</td><td>${esc(b.party)}명</td><td class="n">${esc(b.amount.toLocaleString())}</td><td><button class="x" data-boss="${i}" aria-label="수익 삭제">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="mute">등록한 보스 수익이 없어요.</td></tr>');
-}
-$('logSort').onchange=drawBoss;
-$('bossLog').onclick=event=>{
-  const i=event.target.dataset.boss;
-  if(i!==undefined&&confirm('이 보스 수익을 삭제할까요?')){
-    storeBossRows(S.bosses.filter((_,index)=>index!==+i),'보스 수익을 삭제했어요.');
+  const totals=new Map();
+  for(const b of S.bosses){
+    const week=weekStart(b.date);
+    totals.set(week,(totals.get(week)||0)+b.amount);
   }
-};
-
+  $('bossLog').innerHTML='<tr><th>주차</th><th class="n">총수익 (메소)</th></tr>'+
+    Array.from($('bossWeek').options,option=>{
+      const total=totals.get(option.value)||0;
+      return `<tr class="${option.selected?'selectedWeek':''}"><td>${esc(option.text)}</td><td class="n">${fk(total)}</td></tr>`;
+    }).join('');
+}
 
 const itemID=k=>al(k).replace(/\s+/g,'');
 const pinned=k=>S.stockPins.some(x=>itemID(x)===itemID(k));
