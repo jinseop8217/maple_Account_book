@@ -207,7 +207,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div class="fields" style="grid-template-columns:1fr">
 <label>기록 주차<select id="bossWeek" required></select></label>
 </div>
-<div class="bar"><strong id="range"></strong><button id="editWeek" class="btn" hidden>해당 주 수정</button><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
+<div class="bar"><strong id="range" hidden>수정 중</strong><button id="editWeek" class="btn" hidden>해당 주 수정</button><div><button id="repeat" class="btn ghost">이전 주 선택 복사</button><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
 <div class="mute">진 힐라 이하 하드·카오스 중 솔로 수익 상위 12개를 기본 선택해요. 12개를 선택한 상태에서 다른 보스를 추가하려면 선택한 난이도를 다시 눌러 하나를 먼저 해제해 주세요.</div>
 <div class="bar"><b>주간 보스 · 최대 12개</b></div>
 <div class="mute">주간 보스는 최저 난이도에서 내 몫이 높은 순으로 정렬해요. 회색은 최저 난이도 예상 수익이며, 합계에는 선택한 난이도의 수익만 반영해요.</div>
@@ -751,7 +751,7 @@ function maxParty(n,level){
 function redraw(msg=''){
   if(!$('bossWeek').value)return;
   const {date,start,saved,pending,count}=context();
-  $('range').textContent=weekLabel(start).split('(')[0]+(weekEdit?' · 수정 중':' · 목~수');
+  $('range').hidden=!weekEdit;
   $('editWeek').hidden=!!weekEdit||!editableWeekRows(start,saved).length;
   $('cancelWeek').hidden=!weekEdit;
   $('commitBoss').textContent=weekEdit?'변경 사항 저장':'선택 내역 저장';
