@@ -212,12 +212,12 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <label>기록 주차<select id="bossWeek" required></select></label>
 </div>
 <div class="bar"><div><button id="defaults" class="btn ghost">기본 선택</button><button id="clearBoss" class="btn ghost">선택 초기화</button></div></div>
-<div class="mute">주간 보스와 힐데는 이전 선택을 이어받아요. ‘예정’은 수익 반영 전까지 합계에서 제외돼요. 난이도를 다시 누르면 선택이 해제돼요.</div>
+<div class="mute">주간 보스와 힐데는 매주 목요일에 이전 선택과 수익을 자동으로 반영해요. 월간 보스는 직접 선택해 주세요. 난이도를 다시 누르면 선택이 해제돼요.</div>
 <div class="bar"><b>주간 보스 · 최대 12개</b></div>
 <div class="mute">주간 보스는 최저 난이도에서 내 몫이 높은 순으로 정렬해요. 회색은 최저 난이도 예상 수익이며, 합계에는 선택한 난이도의 수익만 반영해요.</div>
 <div id="bossTables" class="pairs"></div>
 <div id="special" class="pairs"></div>
-<div class="dock"><div><b id="share"></b><div id="bossResult" role="status"></div></div><div><button class="btn ghost" id="undoBoss" hidden>되돌리기</button> <button class="btn" id="applyWeek" hidden>수익 반영</button></div></div>
+<div class="dock"><div><b id="share"></b><div id="bossResult" role="status"></div></div><div><button class="btn ghost" id="undoBoss" hidden>되돌리기</button></div></div>
 <small class="mute">X 익스트림 · H 하드 · C 카오스 · N 노말 · E 이지<br>금액을 누르면 직접 수정할 수 있어요.
 가격표 <a href="https://maplebosscalc.com/guide/crystal-prices.html">메장부</a> · <a href="https://everymaple.com/boss">힐데 보상</a></small>
 </div>
@@ -714,34 +714,52 @@ function fillDefaults(pending,saved){
   }).sort((a,b)=>b.total-a.total);
   for(const b of candidates.slice(0,Math.max(0,12-selected.size)))pending.set(b.name,b);
 }
-function carryFrom(start){
-  const weeks=new Set(S.bossWeeks);
-  for(const b of S.bosses)if(b.cycle!=='month')weeks.add(weekStart(b.date));
-  if(weeks.has(start))return null;
-  const from=[...weeks].filter(w=>w>=seasonStart&&w<start).sort().pop();
-  if(!from)return null;
-  const picked=new Map();
-  for(const b of S.bosses){
-    if(weekStart(b.date)!==from||(!weekly.includes(b.name)&&b.name!=='힐데'))continue;
-    const allowed=levels(b.name);
-    const level=allowed.includes(b.level)?b.level:allowed[0];
-    const party=Math.min(b.party,maxParty(b.name,level));
-    const total=level===b.level?b.total:priceFor(b.name,level);
-    picked.set(b.name,bossRecord({name:b.name,level,party,total,planned:true},start));
+// Rebuild only inherited weeks. Explicit selections (including an empty week) stop propagation.
+function withWeeklyIncome(rows,weeks){
+  const fixed=rows.filter(b=>!b.inherited).map(b=>{
+    if(!b.planned)return b;
+    const {planned,...record}=b;
+    return record;
+  });
+  const byWeek=new Map(weeks.map(w=>[w,[]]));
+  for(const b of fixed){
+    if(b.cycle==='month')continue;
+    const start=weekStart(b.date);
+    if(!byWeek.has(start))byWeek.set(start,[]);
+    byWeek.get(start).push(b);
   }
-  return {from,rows:[...picked.values()]};
+  const result=[...fixed],now=currentWeek();
+  let previous=[];
+  for(let w=seasonStart;w<=now;w=shift(w,7)){
+    if(byWeek.has(w)){previous=byWeek.get(w);continue}
+    const carried=new Map();
+    for(const b of previous){
+      if(!weekly.includes(b.name)&&b.name!=='힐데')continue;
+      const allowed=levels(b.name),level=allowed.includes(b.level)?b.level:allowed[0];
+      const party=Math.min(b.party,maxParty(b.name,level));
+      const total=level===b.level?b.total:priceFor(b.name,level);
+      carried.set(b.name,bossRecord({name:b.name,level,party,total,inherited:true},w));
+    }
+    result.push(...carried.values());
+  }
+  return result;
 }
-
+function refreshWeeklyIncome(){
+  const updated=withWeeklyIncome(S.bosses,S.bossWeeks);
+  if(JSON.stringify(updated)===JSON.stringify(S.bosses)||localStorage.getItem(K)!==captureSnapshot)return;
+  const before=S.bosses;
+  S.bosses=updated;
+  if(!save())S.bosses=before;
+}
 let undoBoss=null;
 function context(){
   const start=$('bossWeek').value,saved=new Map(),months=monthsOf(start);
-  const carry=carryFrom(start);
-  const all=carry?[...S.bosses,...carry.rows]:S.bosses;
+  const all=S.bosses;
   const rows=all.filter(b=>weekStart(b.date)===start);
   for(const b of all){
     if(b.cycle==='month'?months.includes(b.date.slice(0,7)):weekStart(b.date)===start)saved.set(bossKey(b),b);
   }
-  return {start,saved,rows,all,carry,count:rows.filter(b=>b.cycle==='week').length};
+  return {start,saved,rows,all,count:rows.filter(b=>b.cycle==='week').length};
 }
 function storeBossRows(next,message,allowUndo=true,weekState=null,clearWeek=false){
   if(localStorage.getItem(K)!==captureSnapshot){
@@ -751,7 +769,12 @@ function storeBossRows(next,message,allowUndo=true,weekState=null,clearWeek=fals
   const before=S.bosses,weeks=S.bossWeeks,start=$('bossWeek').value;
   const weeklyChange=before.some(b=>b.cycle!=='month'&&!next.includes(b))||next.some(b=>b.cycle!=='month'&&!before.includes(b));
   S.bossWeeks=weekState||(weeklyChange||clearWeek?[...new Set([...weeks,start])]:weeks);
-  S.bosses=next;
+  if(!weekState&&weeklyChange)next=next.map(b=>{
+    if(!b.inherited||weekStart(b.date)!==start)return b;
+    const {inherited,...explicit}=b;
+    return explicit;
+  });
+  S.bosses=withWeeklyIncome(next,S.bossWeeks);
   if(!save()){S.bosses=before;S.bossWeeks=weeks;redraw('저장하지 못해 기존 기록을 유지했어요.');return false}
   undoBoss=allowUndo?{before,weeks,start}:null;
   render();
@@ -781,7 +804,7 @@ function maxParty(n,level){
 }
 function redraw(msg=''){
   if(!$('bossWeek').value)return;
-  const {start,saved,rows,count,carry}=context();
+  const {start,saved,rows,count}=context();
   weekNavigation();
   $('countBoss').textContent='('+count+'/12)';
   const bossRow=name=>{
@@ -799,18 +822,15 @@ function redraw(msg=''){
     const legacy=b&&!levels(n).includes(b.level);
     const buttons=levels(n).map(l=>`<button class="difficulty" data-level="${l}" data-code="${code[l]}" title="${short} ${l}" aria-label="${short} ${l}" aria-pressed="${b?.level===l}" ${locked?'disabled':''}>${code[l]}</button>`).join('');
     const people=Array.from({length:maxParty(n,b?.level)},(_,i)=>`<option ${i+1===party?'selected':''}>${i+1}</option>`).join('');
-    return `<tr data-name="${n}" class="${b?'picked':''}"><td title="${short}">${short}${b?.planned?'<small>예정</small>':''}${legacy?'<small>'+esc(b.level)+' 기록</small>':''}${locked?'<small>✓ '+esc(b.level)+' 저장됨'+(weekStart(b.date)!==start?' · '+weekLabel(b.date).split('(')[0]:'')+'</small>':''}</td><td>${buttons}</td><td><select aria-label="${short} 인원" ${locked||n==='힐데'?'disabled':''}>${people}</select></td><td>${b?`<button class="money" title="${amount.toLocaleString()} 메소" ${locked?'disabled':''}>${amount?fk(amount):'가격 입력'}</button>`:`<span class="mute" title="미선택 예상 수익 ${amount.toLocaleString()} 메소">${fk(amount)}</span>`}</td></tr>`;
+    return `<tr data-name="${n}" class="${b?'picked':''}"><td title="${short}">${short}${b?.inherited?'<small>자동 반영</small>':''}${legacy?'<small>'+esc(b.level)+' 기록</small>':''}${locked?'<small>✓ '+esc(b.level)+' 저장됨'+(weekStart(b.date)!==start?' · '+weekLabel(b.date).split('(')[0]:'')+'</small>':''}</td><td>${buttons}</td><td><select aria-label="${short} 인원" ${locked||n==='힐데'?'disabled':''}>${people}</select></td><td>${b?`<button class="money" title="${amount.toLocaleString()} 메소" ${locked?'disabled':''}>${amount?fk(amount):'가격 입력'}</button>`:`<span class="mute" title="미선택 예상 수익 ${amount.toLocaleString()} 메소">${fk(amount)}</span>`}</td></tr>`;
   }).join('')+'</table></div>';
   $('bossTables').innerHTML=table(ranked.slice(0,half))+table(ranked.slice(half));
   $('special').innerHTML='<div><h3>시즌 보스 · 주 1회, 12개 제외</h3>'+table([bossRow('힐데')])+'</div><div><h3>월간 보스 · 12개 제외</h3>'+table(monthsOf(start).map(m=>bossRow('검은 마법사|'+m)))+'</div>';
-  const planned=rows.filter(b=>b.planned);
-  const sum=rows.reduce((a,b)=>a+(b.planned?0:b.amount),0);
-  const estimate=planned.reduce((a,b)=>a+b.amount,0);
-  $('applyWeek').hidden=!planned.length;
-  $('share').textContent='선택 주 수익 '+fk(sum)+' 메소'+(planned.length?' · 예정 '+planned.length+'건 '+fk(estimate)+' 메소':'');
+  const sum=rows.reduce((a,b)=>a+b.amount,0);
+  $('share').textContent='선택 주 수익 '+fk(sum)+' 메소 · '+rows.length+'건';
   $('undoBoss').hidden=undoBoss?.start!==start;
   $('clearBoss').disabled=!rows.length;
-  $('bossResult').textContent=msg||(carry?.rows.length?weekLabel(carry.from)+' 선택을 이어받았어요.':'선택과 변경 사항은 자동 저장돼요.');
+  $('bossResult').textContent=msg||(rows.some(b=>b.inherited)?'이전 주 선택과 수익이 자동으로 반영됐어요.':'선택과 변경 사항은 자동 저장돼요.');
 }
 function chooseBoss(event){
   const row=event.target.closest('tr[data-name]');
@@ -866,17 +886,9 @@ $('defaults').onclick=()=>{
   fillDefaults(pending,saved);
   addWeekly(new Map([...pending].slice(0,Math.max(0,12-count))),start);
 };
-$('applyWeek').onclick=()=>{
-  const {start,all,rows}=context();
-  const marked=new Set(rows.filter(b=>b.planned));
-  if(!marked.size)return;
-  const next=all.map(b=>marked.has(b)?{...b,planned:false}:b);
-  storeBossRows(next,weekLabel(start)+' 수익을 반영했어요.');
-};
-function actualBossRows(){return S.bosses.filter(b=>!b.planned)}
 function drawBoss(){
   redraw();
-  const actual=actualBossRows();
+  const actual=S.bosses;
   const date=$('bossWeek').value;
   if(!date)return;
   const card=(label,rows)=>`<div class="mute">${label}<b>${fk(rows.reduce((a,b)=>a+b.amount,0))}</b></div>`;
@@ -1024,9 +1036,10 @@ function drawSpending(gross){
 }
 
 function render(){
+  refreshWeeklyIncome();
   drawAl();$('fee').value=S.fee;const R=calc();
   drawBoss();
-  const income=actualBossRows().reduce((sum,b)=>sum+b.amount,0);
+  const income=S.bosses.reduce((sum,b)=>sum+b.amount,0);
   drawSpending(R.pl+income);
   $('earnings').innerHTML=`<div class="mute">총 수익 (경매장 + 보스)<b class="${cls(R.pl+income)}">${fk(R.pl+income)} 메소</b></div><div class="mute">보스 수익<b>${fk(income)} 메소</b></div>`;
   $('excludedList').innerHTML=[...new Set(S.excluded.map(al))].filter(k=>!removed(k)).map(k=>`<div><span>${esc(k)} · 판매 ${(R.by[k]?.q||0).toLocaleString()}개</span><button class="x" data-restore="${esc(k)}">제외 해제</button></div>`).join('')||'<span class="mute">제외한 품목이 없어요.</span>';
@@ -1220,6 +1233,18 @@ async function startCaptureSync(){
  await sync();
 }
 
+let displayedWeek=currentWeek();
+function checkWeekChange(){
+  const now=currentWeek();
+  if(displayedWeek===now)return;
+  const selected=$('bossWeek').value;
+  populateWeeks(selected===displayedWeek?now:selected);
+  displayedWeek=now;
+  undoBoss=null;
+  render();
+}
+document.addEventListener('visibilitychange',checkWeekChange);
+setInterval(checkWeekChange,30000);
 render();startCaptureSync().catch(e=>$('captureStatus').textContent=e.message);
 </script>
 </body>
