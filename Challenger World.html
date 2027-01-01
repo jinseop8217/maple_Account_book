@@ -700,7 +700,9 @@ populateWeeks();
 const partyDefaults=new Map();
 function levels(n){
   n=bossNameOf(n);
-  if(['카링','최초의 대적자','칼로스'].includes(n))return ['이지'];
+  if(n==='카링')return ['이지'];
+  if(n==='최초의 대적자'||n==='칼로스')return ['노말','이지'];
+  if(n==='검은 마법사')return ['하드'];
   if(n==='세렌')return ['하드','노말'];
   if(['진 힐라','듄켈','더스크','가디언 엔젤 슬라임','윌','루시드','데미안','스우'].includes(n))
     return [prices[n]['하드']?'하드':'카오스'];
