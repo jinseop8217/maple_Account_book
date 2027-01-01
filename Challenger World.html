@@ -133,6 +133,19 @@ h2{font-size:17px;margin:14px 0 8px}
 #weekNav{display:grid;grid-template-columns:repeat(2,minmax(76px,1fr));gap:6px}
 #weekNav #now{grid-column:1/-1}
 #bossLog{min-width:0}
+#bossLog [data-week]{cursor:pointer}
+#bossLog [data-week]:hover{background:var(--bg)}
+#bossLog button{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:4px 0;cursor:pointer;width:100%}
+#bossLog button::before{content:"";flex:none;width:6px;height:6px;border:solid var(--acc);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#bossLog button[aria-expanded=true]::before{transform:rotate(45deg)}
+#bossLog .breakdown{padding:12px 14px;font-size:14px}
+.bossGroup{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.bossGroup+.bossGroup{margin-top:10px}
+.bossGroup>b{color:var(--acc);min-width:66px}
+.bossGroup ul{display:flex;flex:1 1 240px;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.bossGroup li{padding:4px 8px;background:var(--bg);border-radius:6px}
+.bossGroup strong{color:var(--acc);font-weight:600}
+.bossGroup small{color:var(--mute)}
 #bossLog td{white-space:normal;word-break:keep-all}
 #bossLog .selectedWeek{background:var(--bg);color:var(--acc);font-weight:600}
 #editDialog :disabled{opacity:1;color:var(--mute);cursor:default}
@@ -899,6 +912,31 @@ $('defaults').onclick=()=>{
   fillDefaults(pending,saved);
   addWeekly(new Map([...pending].slice(0,Math.max(0,12-count))),start);
 };
+const expandedWeeks=new Set();
+function bossBreakdown(rows){
+  if(!rows.length)return '<span class="mute">기록된 보스가 없어요.</span>';
+  return [['week','주간'],['season','시즌'],['month','월간']].map(([cycle,label])=>{
+    const group=rows.filter(b=>b.cycle===cycle);
+    if(!group.length)return '';
+    const items=group.map(b=>{
+      const month=cycle==='month'?Number(b.date.slice(5,7))+'월 · ':'';
+      const party=b.party>1?' · '+esc(b.party)+'인':'';
+      const auto=b.inherited?' <small>자동 반영</small>':'';
+      return `<li>${month}${esc(b.name)} <strong>${esc(b.level)}</strong>${party}${auto}</li>`;
+    }).join('');
+    return `<div class="bossGroup"><b>${label} ${group.length}건</b><ul>${items}</ul></div>`;
+  }).join('');
+}
+$('bossLog').onclick=event=>{
+  const row=event.target.closest('tr[data-week]');
+  if(!row)return;
+  const key=row.dataset.week,button=row.querySelector('button'),detail=row.nextElementSibling;
+  const open=detail.hidden;
+  if(open)expandedWeeks.add(key);else expandedWeeks.delete(key);
+  button.setAttribute('aria-expanded',String(open));
+  detail.hidden=!open;
+};
+
 function drawBoss(){
   redraw();
   const actual=S.bosses;
@@ -908,15 +946,18 @@ function drawBoss(){
   const start=weekStart(date);
   $('bossSum').innerHTML=card(weekLabel(start).split('(')[0]+' 주간 보스',actual.filter(b=>b.cycle==='week'&&weekStart(b.date)===start))+
     card('선택 주 월간 보스',actual.filter(b=>b.cycle==='month'&&weekStart(b.date)===start))+card('선택 주 힐데',actual.filter(b=>b.cycle==='season'&&weekStart(b.date)===start))+card('누적 보스 수익',actual);
-  const totals=new Map();
-  for(const b of actual){
-    const week=weekStart(b.date);
-    totals.set(week,(totals.get(week)||0)+b.amount);
+  const byWeek=new Map();
+  for(const record of actual){
+    const week=weekStart(record.date);
+    if(!byWeek.has(week))byWeek.set(week,[]);
+    byWeek.get(week).push(record);
   }
-  $('bossLog').innerHTML='<tr><th>주차</th><th class="n">총수익 (메소)</th></tr>'+
+  $('bossLog').innerHTML='<tr><th>주차 · 누르면 보스 보기</th><th class="n">총수익 (메소)</th></tr>'+
     Array.from($('bossWeek').options,option=>{
-      const total=totals.get(option.value)||0;
-      return `<tr class="${option.selected?'selectedWeek':''}"><td>${esc(option.text)}</td><td class="n">${fk(total)}</td></tr>`;
+      const key=option.value,rows=byWeek.get(key)||[],open=expandedWeeks.has(key);
+      const total=rows.reduce((sum,b)=>sum+b.amount,0);
+      return `<tr data-week="${key}" class="${option.selected?'selectedWeek':''}"><td><button type="button" aria-expanded="${open}" aria-controls="details-${key}">${esc(option.text)}</button></td><td class="n">${fk(total)}</td></tr>
+        <tr id="details-${key}" ${open?'':'hidden'}><td class="breakdown" colspan="2">${bossBreakdown(rows)}</td></tr>`;
     }).join('');
 }
 
