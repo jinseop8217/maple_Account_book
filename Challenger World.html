@@ -665,7 +665,7 @@ const weekStart=date=>{
   return d.toISOString().slice(0,10);
 };
 prices['힐데']={노말:20000,하드:45000,익스트림:75000};
-const weekly='카링 대적자 칼로스 세렌 진힐라 듄켈 더스크 가엔슬 윌 루시드 데미안 스우 파풀라투스 벨룸 피에르 매그너스'.split(' ').map(n=>({'찬란한흉성':'찬란한 흉성','대적자':'최초의 대적자','진힐라':'진 힐라','가엔슬':'가디언 엔젤 슬라임'}[n]||n));
+const weekly='카링 대적자 칼로스 세렌 진힐라 듄켈 더스크 가엔슬 윌 루시드 데미안 스우 파풀라투스 벨룸'.split(' ').map(n=>({'찬란한흉성':'찬란한 흉성','대적자':'최초의 대적자','진힐라':'진 힐라','가엔슬':'가디언 엔젤 슬라임'}[n]||n));
 const code={익스트림:'X',하드:'H',카오스:'C',노말:'N',이지:'E'};
 const bossNameOf=n=>n.split('|')[0];
 const cycleOf=n=>n==='힐데'?'season':bossNameOf(n)==='검은 마법사'?'month':'week';
@@ -718,6 +718,14 @@ function fillDefaults(pending,saved){
 }
 // Rebuild only inherited weeks. Explicit selections (including an empty week) stop propagation.
 function withWeeklyIncome(rows,weeks){
+  // Keep already credited retired bosses in their original week only.
+  const archived=new Map();
+  for(const b of rows){
+    if(!b.inherited||b.cycle!=='week'||weekly.includes(b.name))continue;
+    const start=weekStart(b.date);
+    if(!archived.has(start))archived.set(start,new Map());
+    archived.get(start).set(b.name,b);
+  }
   const fixed=rows.filter(b=>!b.inherited).map(b=>{
     if(!b.planned)return b;
     const {planned,...record}=b;
@@ -734,9 +742,11 @@ function withWeeklyIncome(rows,weeks){
   let previous=[];
   for(let w=seasonStart;w<=now;w=shift(w,7)){
     if(byWeek.has(w)){previous=byWeek.get(w);continue}
-    const carried=new Map();
+    const carried=archived.get(w)||new Map();
+    let slots=12-carried.size;
     for(const b of previous){
       if(!weekly.includes(b.name)&&b.name!=='힐데')continue;
+      if(b.cycle==='week'&&slots--<=0)continue;
       const allowed=levels(b.name),level=allowed.includes(b.level)?b.level:allowed[0];
       const party=Math.min(b.party,maxParty(b.name,level));
       const total=level===b.level?b.total:priceFor(b.name,level);
@@ -808,7 +818,8 @@ function redraw(msg=''){
   if(!$('bossWeek').value)return;
   const {start,saved,rows,count}=context();
   weekNavigation();
-  $('countBoss').textContent='('+count+'/12)';
+  const hiddenCount=rows.filter(b=>b.cycle==='week'&&!weekly.includes(b.name)).length;
+  $('countBoss').textContent='('+count+'/12)'+(hiddenCount?' · 이전 기록 '+hiddenCount+'건 포함':'');
   const bossRow=name=>{
     const b=saved.get(name);
     const party=b?.party||partyDefaults.get(start+'|'+name)||1;
