@@ -176,7 +176,12 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </section>
 
 <section id="s-bnd">
-<div class="switches"><button class="b" id="bandsTab" aria-pressed="true">원가 분포</button><button class="b" id="gapTab" aria-pressed="false">시세 괴리</button></div>
+<div class="switches"><button class="b" id="bandsTab" aria-pressed="true">원가 분포</button><button class="b" id="gapTab" aria-pressed="false">시세 괴리</button><button class="b" id="lowTab" aria-pressed="false">수익미달</button></div>
+<div id="lowPane" hidden>
+<b>예상 수익률이 10% 미만인 보유 품목</b>
+<p class="mut">최근 실판매 최대 5건의 수량 가중평균을 1메소 단위로 반올림해요. 판매 수수료 3%를 빼고 보유 평균 매수가와 비교해 수익률이 낮은 순으로 표시해요.</p>
+<div id="lowList"></div><p class="mut" id="lowMissing"></p>
+</div>
 <div id="distPane">
 <div class="row"><select aria-label="품목" id="bitem"></select><span class="mut" id="bun"></span></div>
 <div class="card">
@@ -543,15 +548,42 @@ function marketCheck(it,r=hifo(it)){
  return {it,r,sales,avg,price,gap:r.qty>0&&sales.length===5&&price<avg};
 }
 let selectedGap='',watch=[];
-function showBands(gap){
- $('gapPane').hidden=!gap;$('distPane').hidden=gap;
- $('bandsTab').setAttribute('aria-pressed',!gap);$('gapTab').setAttribute('aria-pressed',gap);
+function showLow(items){
+ $('lowList').innerHTML=items.map(x=>{
+  const {it,r,sales,avg,sell,rate,need}=x;
+  return `<div class="card"><div class="row"><b>${esc(it)}</b>
+  <strong class="dn">${rate>=9.995?'10% 미만':fmtMoney(rate,2)+'%'}</strong>
+  <span class="mut">보유 ${F(r.qty)}개</span></div>
+  <div class="simGrid">${card('평균 매수가',F(avg))}${card('최근 실판매 '+sales.length+'건 평균',F(sell))}${card('10% 달성 최소 매도가',F(need))}${card('더 받아야 할 금액','+'+F(need-sell)+' 메소')}</div>
+  <div class="row"><button class="b" data-action="gain" data-it="${esc(it)}">수익보기</button><button class="b g" data-action="rotate" data-it="${esc(it)}">회전매매</button><button class="b g" data-action="dist" data-it="${esc(it)}">원가 분포</button></div></div>`;
+ }).join('')||'<p>계산 가능한 보유 품목 중 수익률이 10% 미만인 품목이 없어요.</p>';
+ const missing=watch.filter(x=>x.r.qty&&(!x.sales.length||!x.avg));
+ $('lowMissing').textContent=missing.length?'판단 보류 · '+missing.map(x=>x.it+(x.avg?' (실판매 없음)':' (원가 없음)')).join(', '):'';
+}
+$('lowList').onclick=e=>{
+ const btn=e.target.closest('button[data-action]');if(!btn)return;
+ const {it,action}=btn.dataset;
+ if(action==='dist'){$('bitem').value=it;showBands('dist');return}
+ $('item').value=it;rotation=action==='rotate';
+ document.querySelector('.tabs [data-t="inv"]').click();
+};
+function showBands(mode){
+ for(const id of ['gap','dist','low']){
+  $(id+'Pane').hidden=id!==mode;
+  $((id==='dist'?'bands':id)+'Tab').setAttribute('aria-pressed',String(mode===id));
+ }
  refreshBands();
 }
 function refreshBands(){
  watch=SHOWN.map(it=>marketCheck(it));
  const list=watch.filter(x=>x.gap).sort((a,b)=>a.price/a.avg-b.price/b.avg);
  $('gapTab').textContent='시세 괴리 · '+list.length;
+ const low=watch.filter(x=>x.avg>0&&x.sales.length).map(x=>{
+  const sell=Math.round(x.price),need=Math.ceil(x.r.cost*110/(97*x.r.qty));
+  return {...x,sell,need,rate:(sell*.97/x.avg-1)*100};
+ }).filter(x=>x.sell<x.need).sort((a,b)=>a.rate-b.rate);
+ $('lowTab').textContent='수익미달 · '+F(low.length);
+ if(!$('lowPane').hidden){showLow(low);return}
  if($('gapPane').hidden){bnd(true);return}
  if(!list.some(x=>x.it===selectedGap))selectedGap=list[0]?.it||'';
  $('gapOther').innerHTML=watch.filter(x=>!x.gap).map(x=>`<p>${esc(x.it)} · ${!x.r.qty?'보유 재고 없음':x.sales.length<5?'판매 '+x.sales.length+'건 / 5건 필요':'평균 판매가가 매수가 이상'}</p>`).join('')||'없음';
@@ -568,7 +600,7 @@ function refreshBands(){
  <div class="row"><label>예상 판매가 <input id="gapSell" type="text" inputmode="numeric" data-amount="int" min="1" value="${F(price)}"></label>
  <label>재매수가 <input id="gapBuy" type="text" inputmode="numeric" data-amount="int" min="1" placeholder="직접 입력"></label></div>
  <div id="gapSim"></div></div>`;
- $('seeBands').onclick=()=>{$('bitem').value=it;showBands(false)};
+ $('seeBands').onclick=()=>{$('bitem').value=it;showBands('dist')};
  $('gapBuy').value=grouped(pb);
  const update=()=>{const ps=+ungroup($('gapSell').value),buy=+ungroup($('gapBuy').value);
  if(ps>0)showSimulation($('gapSim'),r,ps,buy>0?buy:0);
@@ -865,12 +897,13 @@ else if(c.contains('ar')){if(!confirm(`${it}의 기준점을 해제할까요? �
 $('rn').oninput=()=>{localStorage.setItem('rn',$('rn').value);inv()};
 $('rapply').onclick=()=>{if(!S.ravg)return say('적용할 판매 내역이 없어요.');const it=$('item').value;$('ps').value=grouped(S.ravg);localStorage.setItem('ps:'+it,S.ravg);inv();say(`목표 판매가를 ${F(S.ravg)}(최근 판매 평균)으로 설정했어요.`)};
 $('bandModes').onclick=e=>{const mode=e.target.dataset.mode;if(!mode)return;localStorage.setItem('bandMode:'+$('bitem').value,mode);bnd()};
-$('bandsTab').onclick=()=>showBands(false);
-$('gapTab').onclick=()=>showBands(true);
+$('lowTab').onclick=()=>showBands('low');
+$('bandsTab').onclick=()=>showBands('dist');
+$('gapTab').onclick=()=>showBands('gap');
 $('gapLink').onclick=()=>{
  selectedGap=$('item').value;
  document.querySelector('.tabs [data-t="bnd"]').click();
- showBands(true);
+ showBands('gap');
 };
 $('bitem').onchange=()=>bnd(true);
 $('bu').oninput=()=>{localStorage.setItem('bu:'+$('bitem').value,$('bu').value);bnd()};
