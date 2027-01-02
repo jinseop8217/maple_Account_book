@@ -1149,7 +1149,7 @@ function gearForm(g=null){
   $('gearCancel').hidden=!g;
   $('gearName').value=g?.name||'';$('gearQty').value=g?.qty||1;
   $('gearDate').value=g?.date??todayKR();$('gearUnknown').checked=!!g&&!g.date;
-  $('gearPay').value=g?.pay||'meso';$('gearW').checked=!!g?.w;
+  $('gearPay').value=g?.pay||'meso';$('gearW').checked=g ? !!g.w : true;
   $('gearNote').value=g?.note||'';$('gearUnit').value=g?.unit??'';
   previewGear();
 }
