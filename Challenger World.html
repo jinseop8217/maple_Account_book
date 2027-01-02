@@ -260,6 +260,8 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <label>메모 (선택)<input id="gearNote" maxlength="150" placeholder="예) 무기 강화용"></label>
 </div>
 <p id="gearWBox"><label><input type="checkbox" id="gearW"> W 적용 (1.1배)</label></p>
+<p class="mute"><span id="gearRate"></span> · 1억 메소 = 2,000캐시</p>
+<p class="mute"><span id="gearRate"></span> · 1억 메소 = 2,000캐시</p>
 <output id="gearPreview" aria-live="polite"></output>
 <button class="btn" id="gearSubmit">장비 추가</button>
 <button type="button" class="btn ghost" id="gearCancel" hidden>수정 취소</button>
@@ -271,7 +273,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div id="gearMsg" role="status"></div>
 <h2>보스 장비 내역</h2>
 <div class="wrap"><table id="gearLog"></table></div>
-<p class="mute">1억 메소 = 2,100 메포 = 2,000캐시 기준입니다. 같은 구매를 지출에 중복 입력하지 마세요.</p>
+<p class="mute">같은 구매를 지출에 중복 입력하지 마세요.</p>
 </section>
 
 <section id="spend">
@@ -289,7 +291,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <label>메이플포인트 (메포)<input id="mp" placeholder="예) 2,100" inputmode="numeric" autocomplete="off"></label>
 <label>캐시 (원)<input id="cash" placeholder="예) 2,000" inputmode="numeric" autocomplete="off"></label>
 </div>
-<p class="mute">1억 메소 = 2,100 메포 = 2,000원 · 1캐시 = 1원 기준</p>
+<p class="mute"><span id="spentRate"></span> · 1억 메소 = 2,000원 · 1캐시 = 1원<br>거래일까지 공개된 마지막 시세를 적용해요. 날짜 미상은 최신 시세를 사용해요.</p>
 <output id="converted" aria-live="polite"></output>
 <button class="btn" id="recordSpend">지출 추가</button> <span role="status" id="spentMsg"></span>
 </form>
@@ -300,6 +302,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 
 <section id="pnl" class="on">
 <div class="sum" id="netIncome"></div>
+<p class="mute"><a href="https://mapleauction.kr/" target="_blank" rel="noreferrer">메이플옥션</a> · <span id="rateNow" role="status"></span> <button type="button" class="btn ghost" id="rateRefresh">시세 갱신</button></p>
 <div class="sum" id="earnings"></div>
 <div class="sum" id="sum"></div>
 <label class="mute">판매 수수료 <input type="number" id="fee" min="0" max="100" step="0.1"> %</label>
@@ -1076,12 +1079,66 @@ $('excludedList').onclick=e=>{
 };
 const paymentKeys=['meso','mp','cash'];
 const fmtMoney=(n,digits=0)=>n.toLocaleString('ko-KR',{maximumFractionDigits:digits});
-const equivalent=m=>fmtMoney(m)+' 메소 · '+fmtMoney(m*21/1000000,2)+' 메포 · '+fmtMoney(m/50000,2)+'원';
-const inMeso=({meso,mp,cash})=>meso+cash*50000+mp*1000000/21;
+// 메이플옥션 공개 시세만 조회한다. 장부 데이터는 전송하지 않는다.
+const rateKey=K+'_mp_rates', fallbackRate={date:'',v:2100};
+function cleanRates(points){
+  if(!Array.isArray(points))return [];
+  const today=todayKR();
+  return points.filter(p=>p&&typeof p.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&p.date<=today&&
+    Number.isFinite(Date.parse(p.date))&&new Date(p.date).toISOString().startsWith(p.date)&&
+    Number.isFinite(p.v)&&p.v>=100&&p.v<=100000).map(({date,v})=>({date,v})).sort((a,b)=>b.date.localeCompare(a.date));
+}
+let rates=[],lastCheck=0,checking=false,rateError=false;
+try{
+  const cache=JSON.parse(localStorage.getItem(rateKey));
+  rates=cleanRates(cache?.points);
+  if(rates.length&&Number.isSafeInteger(cache.time)&&cache.time<=Date.now())lastCheck=cache.time;
+}catch{}
+const quote=date=>rates.find(p=>!date||p.date<=date)||fallbackRate;
+const rateLabel=date=>{
+  const p=quote(date);
+  return '1억 메소 = '+fmtMoney(p.v,2)+' 메포 ('+(p.date?p.date+' 기준':'기본값')+')';
+};
+function rateStatus(){
+  $('rateNow').textContent=rateLabel()+' · '+(checking?'조회 중…':rateError?'조회 실패 · '+(rates.length?'저장된 시세 사용':'기본값 사용'):lastCheck?'확인 '+new Date(lastCheck).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'조회 대기');
+  $('rateRefresh').disabled=checking;
+}
+async function refreshRates(force=false){
+  if(checking||(!force&&(document.hidden||Date.now()-lastCheck<(rateError?900000:21600000))))return;
+  checking=true;
+  rateStatus();
+  try{
+    const opts={credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000),redirect:'error'};
+    // 공개 페이지의 브라우저용 키를 읽되, 원격 코드를 실행하거나 저장하지 않는다.
+    const page=await fetch('https://mapleauction.kr/',opts);
+    if(!page.ok)throw Error();
+    const key=(await page.text()).match(/\bconst\s+SB_KEY\s*=\s*['"]([A-Za-z0-9._-]+)['"]/)?.[1];
+    if(!key)throw Error();
+    const res=await fetch('https://qjldhyiwffeqhzmnppta.supabase.co/rest/v1/prices?select=data&tab=eq.meso',{...opts,headers:{apikey:key}});
+    if(!res.ok)throw Error();
+    const points=cleanRates((await res.json())?.[0]?.data?.points);
+    if(!points.length||points[0].date<rates[0]?.date)throw Error();
+    rates=cleanRates([...new Map([...rates,...points].map(p=>[p.date,p])).values()]);
+    lastCheck=Date.now();
+    rateError=false;
+    try{localStorage.setItem(rateKey,JSON.stringify({time:lastCheck,points:rates}))}catch{}
+  }catch{lastCheck=Date.now();rateError=true}
+  finally{checking=false;rateStatus()}
+  if(!rateError){
+    const r=calc();
+    drawSpending(r.pl+S.bosses.reduce((sum,b)=>sum+b.amount,0));
+    previewGear();
+    drawGear(r);
+  }
+}
+$('rateRefresh').onclick=()=>refreshRates(true);
+const equivalent=(m,date)=>fmtMoney(m)+' 메소 · '+fmtMoney(m*quote(date).v/1e8,2)+' 메포 · '+fmtMoney(m/50000,2)+'원';
+const inMeso=({meso,mp,cash,date})=>meso+cash*50000+mp*1e8/quote(date).v;
 const validPayment=p=>paymentKeys.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)&&inMeso(p)>0&&inMeso(p)<=Number.MAX_SAFE_INTEGER;
 function previewSpend(){
   $('spentDay').disabled=$('spentUnknown').checked;
-  const payment={};
+  const payment={date:$('spentUnknown').checked?'':$('spentDay').value};
+  $('spentRate').textContent=rateLabel(payment.date);
   for(const k of paymentKeys){
     const raw=$(k).value.trim();
     const valid=k==='meso'?/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)조\s*)?(?:(?:\d+|\d{1,3}(?:,\d{3})+)억\s*)?(?:(?:\d+|\d{1,3}(?:,\d{3})+)만\s*)?(?:\d+|\d{1,3}(?:,\d{3})+)?$/.test(raw):/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw);
@@ -1089,7 +1146,7 @@ function previewSpend(){
   }
   const ok=validPayment(payment);
   $('recordSpend').disabled=!ok;
-  $('converted').textContent=ok?'합계 환산  '+equivalent(inMeso(payment)):'사용 금액을 양의 정수로 입력해 주세요.';
+  $('converted').textContent=ok?'합계 환산  '+equivalent(inMeso(payment),payment.date):'사용 금액을 양의 정수로 입력해 주세요.';
   return ok?payment:null;
 }
 $('spentDay').value=todayKR();
@@ -1117,19 +1174,19 @@ function drawSpending(gross){
   previewSpend();
   const totals={meso:0,mp:0,cash:0};
   for(const p of S.expenses)for(const k of paymentKeys)totals[k]+=p[k];
-  const spent=inMeso(totals),net=gross-spent;
+  const spent=S.expenses.reduce((sum,p)=>sum+inMeso(p),0),net=gross-spent;
   $('uses').innerHTML=options([...new Set(S.expenses.map(x=>x.name))]);
   $('spentTotals').innerHTML=`<div class="mute">누적 지출 (환산)<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당</div><div class="mute">사용 메소<b>${fmtMoney(totals.meso)}</b></div><div class="mute">사용 메포<b>${fmtMoney(totals.mp)}</b></div><div class="mute">사용 캐시<b>${fmtMoney(totals.cash)}원</b></div>`;
   $('spentLog').innerHTML='<tr><th>지출일</th><th>사용처</th><th class="n">메소</th><th class="n">메포</th><th class="n">캐시</th><th class="n">환산 메소</th><th class="n">환산 원화</th><th></th></tr>'+
     (S.expenses.map((p,i)=>({p,i})).sort((a,b)=>b.p.date.localeCompare(a.p.date)||b.i-a.i).map(({p,i})=>
     `<tr><td>${esc(p.date||'날짜 미상')}</td><td>${esc(p.name)}</td>${paymentKeys.map(k=>'<td class="n">'+(p[k]?fmtMoney(p[k]):'—')+'</td>').join('')}<td class="n">${fmtMoney(inMeso(p))}</td><td class="n">${fmtMoney(inMeso(p)/50000,2)}원</td><td><button class="x" aria-label="지출 삭제" data-expense="${i}">✕</button></td></tr>`).join('')||'<tr><td colspan="8" class="mute">아직 기록한 지출이 없어요.</td></tr>');
-  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b><span class="${cls(net)}">${fmtMoney(net*21/1000000,2)} 메포 · ${fmtMoney(net/50000,2)}원 상당</span></div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당</div>`;
+  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b><span class="${cls(net)}">${fmtMoney(net*quote().v/1e8,2)} 메포 · ${fmtMoney(net/50000,2)}원 상당</span></div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당</div>`;
 }
 
 let gearEdit=null;
 const gearUnits={meso:'메소',mp:'메포',cash:'캐시'};
 const gearCost=g=>Math.round(g.unit*g.qty*(g.w?1.1:1));
-const gearValue=g=>inMeso({meso:0,mp:0,cash:0,[g.pay]:gearCost(g)});
+const gearValue=g=>inMeso({date:g.date,meso:0,mp:0,cash:0,[g.pay]:gearCost(g)});
 const validGear=g=>g&&typeof g.name==='string'&&g.name.trim()&&typeof g.date==='string'&&typeof g.note==='string'&&Object.hasOwn(gearUnits,g.pay)&&Number.isSafeInteger(g.qty)&&g.qty>0&&Number.isSafeInteger(g.unit)&&g.unit>=0&&Number.isSafeInteger(gearCost(g))&&gearValue(g)<=Number.MAX_SAFE_INTEGER;
 function gearInput(){
   const pay=$('gearPay').value,raw=$('gearUnit').value.trim();
@@ -1140,6 +1197,7 @@ function previewGear(){
   $('gearDate').disabled=$('gearUnknown').checked;
   $('gearWBox').hidden=$('gearPay').value!=='meso';
   const g=gearInput();
+  $('gearRate').textContent=rateLabel(g.date);
   $('gearPreview').textContent=validGear({...g,name:'-'})?'총액 '+fmtMoney(gearCost(g))+' '+gearUnits[g.pay]+' · '+fk(gearValue(g))+' 메소 상당':'단가와 수량을 입력해 주세요.';
 }
 function gearForm(g=null){
@@ -1416,6 +1474,10 @@ function checkWeekChange(){
 }
 document.addEventListener('visibilitychange',checkWeekChange);
 setInterval(checkWeekChange,30000);
+rateStatus();
+document.addEventListener('visibilitychange',()=>refreshRates());
+setInterval(()=>refreshRates(),60000);
+refreshRates();
 render();startCaptureSync().catch(e=>$('captureStatus').textContent=e.message);
 </script>
 </body>
