@@ -94,7 +94,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div class="row"><a href="https://mapleauction.kr/" target="_blank" rel="noreferrer" style="color:var(--ac)">메이플옥션</a><span id="rateNow" class="mut" role="status"></span><button type="button" class="b g" id="rateRefresh">시세 갱신</button></div>
 <details class="card rateDays">
 <summary style="cursor:pointer;color:var(--ac);font-weight:600">거래일별 메포 시세</summary>
-<p class="mut">전체 구매 기록 중 W 표시가 있는 거래의 원문 금액 10%를 구매 완료일의 메포 시세로 환산합니다. 이미 매수 원가에 포함돼 손익에서 다시 빼지 않아요. 당일 시세가 없으면 직전 시세, 이전 자료도 없으면 1억당 2,100메포를 사용합니다.</p>
+<p class="mut">전체 구매 기록 중 W 표시가 있는 거래의 원문 금액 10%를 구매 완료일의 메포 시세로 환산합니다. 거래 한 건마다 1메포 단위로 반올림해 합산하며 최소 수수료는 1메포로 추정해요. 이미 매수 원가에 포함돼 손익에서 다시 빼지 않아요. 당일 시세가 없으면 직전 시세, 이전 자료도 없으면 1억당 2,100메포를 사용합니다.</p>
 <div class="wrap" style="max-height:315px"><table><thead style="position:sticky;top:0;background:var(--card)"><tr><th class="l">거래일</th><th>시세 기준</th><th>메포 / 1억</th><th>W 건수</th><th>W 메포 (추정)</th></tr></thead><tbody></tbody></table></div>
 </details>
 <p class="mut">경매장 거래 기록 화면을 전체 선택(Ctrl+A)해서 복사한 뒤 붙여넣으세요. 판매종료(회수)는 자동으로 빼고, 이미 장부에 있는 거래는 건너뛰어요.</p>
@@ -1040,28 +1040,28 @@ const rateLabel=date=>{
   return '1억 메소 = '+fmtMoney(p.v,2)+' 메포 ('+(p.date?p.date+' 기준':'기본값')+')';
 };
 // 거래가의 10%를 구매일 시세로 환산한다. 메소 원가에는 이미 10%가 포함된다.
-const wPoints=(total,date)=>total*0.1/1e8*quote(date).v;
-const wLabel=(total,date)=>'W 약 '+fmtMoney(wPoints(total,date),4)+' 메포';
+const wPoints=(total,date)=>total>0?Math.max(1,Math.round(total*quote(date).v/1e9)):0;
+const wLabel=(total,date)=>'W 약 '+fmtMoney(wPoints(total,date))+' 메포';
 function drawRateDays(){
   const days=new Map();
   function add(date,total){
     const key=date||'';
     if(!days.has(key))days.set(key,{count:0,amount:0});
     const row=days.get(key);
-    if(total>0){row.count++;row.amount+=total}
+    if(total>0){row.count++;row.amount+=wPoints(total,date)}
   }
   for(const r of S.rows)if(r.구분==='구매완료')add(r.완료일,originalW(r));
   const dates=[...days.keys()].sort();
   let count=0,sum=0;
   const body=dates.map(date=>{
-    const row=days.get(date),p=quote(date),mp=wPoints(row.amount,date);
+    const row=days.get(date),p=quote(date),mp=row.amount;
     count+=row.count;sum+=mp;
     const source=!p.date?'기본값':p.date===date?'당일':p.date+(date?' (직전)':' (최신)');
-    return `<tr><td class="l">${esc(date||'날짜 미상')}</td><td>${source}</td><td class="n">${fmtMoney(p.v,2)}</td><td class="n">${row.count}</td><td class="n">${row.count?fmtMoney(mp,4):'—'}</td></tr>`;
+    return `<tr><td class="l">${esc(date||'날짜 미상')}</td><td>${source}</td><td class="n">${fmtMoney(p.v,2)}</td><td class="n">${row.count}</td><td class="n">${row.count?fmtMoney(mp):'—'}</td></tr>`;
   }).join('');
   for(const panel of document.querySelectorAll('.rateDays')){
     panel.querySelector('tbody').innerHTML=body;
-    panel.querySelector('summary').textContent='거래일별 메포 시세 · W '+count+'건 · 약 '+fmtMoney(sum,2)+' 메포';
+    panel.querySelector('summary').textContent='거래일별 메포 시세 · W '+count+'건 · 약 '+fmtMoney(sum)+' 메포';
   }
 }
 function rateStatus(){
@@ -1104,7 +1104,7 @@ $('rateRefresh').onclick=()=>refreshRates(true);
 function originalW(r){
  return r.구분==='구매완료'&&/W[×x*]1[.]1/i.test(r.메모||'')?Math.round(r.단가/1.1)*r.수량:0;
 }
-function previewMP(r){return r.w?fmtMoney(wPoints(r.p0*r.수량,r.완료일),4):'—'}
+function previewMP(r){return r.w?fmtMoney(wPoints(r.p0*r.수량,r.완료일)):'—'}
 function previewManualRate(){
  const sell=$('mk').value==='판매완료',w=$('manualW'),p0=+$('mp').value,q=+$('mq').value,d=$('md').value;
  w.disabled=sell;

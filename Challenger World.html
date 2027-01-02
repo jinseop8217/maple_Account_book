@@ -184,7 +184,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <p class="mute"><a href="https://mapleauction.kr/" target="_blank" rel="noreferrer">메이플옥션</a> · <span id="rateNow" role="status"></span> <button type="button" class="btn ghost" id="rateRefresh">시세 갱신</button></p>
 <details class="panel">
 <summary id="wRateSummary" style="cursor:pointer;color:var(--acc)">거래일별 메포 시세</summary>
-<p class="mute">매수·장비·지출 기록이 있는 날짜를 표시해요. W는 보스 장비와 삭제한 품목을 포함한 전체 기록의 매수가 10%를 메포로 환산한 추정치예요. 원가에 포함된 비용이라 따로 차감하지 않아요.</p>
+<p class="mute">매수·장비·지출 기록이 있는 날짜를 표시해요. W는 보스 장비와 삭제한 품목을 포함한 전체 기록의 매수가 10%를 메포로 환산한 추정치예요. 거래 한 건마다 1메포 단위로 반올림해 합산하며 최소 수수료는 1메포로 추정해요. 원가에 포함된 비용이라 따로 차감하지 않아요.</p>
 <div class="wrap"><table><thead><tr><th>거래일</th><th>시세 기준</th><th class="n">메포 / 1억</th><th class="n">W 건수</th><th class="n">W 메포 (추정)</th></tr></thead><tbody id="wRateBody"></tbody></table></div>
 </details>
 <p class="mute" style="margin:0 0 8px">장부 TXT 내용을 복사해 붙여넣으세요. 품목명 앞에 [W]가 있는 매수는 1.1배, 표시가 없는 매수는 1배로 계산해요. 판매종료(회수)는 제외해요.</p>
@@ -1107,15 +1107,15 @@ const rateLabel=date=>{
   return '1억 메소 = '+fmtMoney(p.v,2)+' 메포 ('+(p.date?p.date+' 기준':'기본값')+')';
 };
 // 거래가의 10%를 구매일 시세로 환산한다. 메소 원가에는 이미 10%가 포함된다.
-const wPoints=(total,date)=>total*0.1/1e8*quote(date).v;
-const wLabel=(total,date)=>'W 약 '+fmtMoney(wPoints(total,date),4)+' 메포';
+const wPoints=(total,date)=>total>0?Math.max(1,Math.round(total*quote(date).v/1e9)):0;
+const wLabel=(total,date)=>'W 약 '+fmtMoney(wPoints(total,date))+' 메포';
 function drawRateDays(){
   const days=new Map();
   function add(date,total){
     const key=date||'';
     if(!days.has(key))days.set(key,{count:0,amount:0});
     const row=days.get(key);
-    if(total>0){row.count++;row.amount+=total}
+    if(total>0){row.count++;row.amount+=wPoints(total,date)}
   }
   for(const e of S.ledger)add(e.date,e.type==='buy'&&e.w?e.total:0);
   for(const g of S.gear)add(g.date,g.w?g.unit*g.qty:0);
@@ -1123,12 +1123,12 @@ function drawRateDays(){
   const dates=[...days.keys()].sort();
   let count=0,sum=0;
   $('wRateBody').innerHTML=dates.map(date=>{
-    const row=days.get(date),p=quote(date),mp=wPoints(row.amount,date);
+    const row=days.get(date),p=quote(date),mp=row.amount;
     count+=row.count;sum+=mp;
     const source=!p.date?'기본값':p.date===date?'당일':p.date+(date?' (직전)':' (최신)');
-    return `<tr><td>${esc(date||'날짜 미상')}</td><td>${source}</td><td class="n">${fmtMoney(p.v,2)}</td><td class="n">${row.count}</td><td class="n">${row.count?fmtMoney(mp,4):'—'}</td></tr>`;
+    return `<tr><td>${esc(date||'날짜 미상')}</td><td>${source}</td><td class="n">${fmtMoney(p.v,2)}</td><td class="n">${row.count}</td><td class="n">${row.count?fmtMoney(mp):'—'}</td></tr>`;
   }).join('');
-  $('wRateSummary').textContent='거래일별 메포 시세 · W '+count+'건 · 약 '+fmtMoney(sum,2)+' 메포';
+  $('wRateSummary').textContent='거래일별 메포 시세 · W '+count+'건 · 약 '+fmtMoney(sum)+' 메포';
 }
 function rateStatus(){
   $('rateNow').textContent=rateLabel()+' · '+(checking?'조회 중…':rateError?'조회 실패 · '+(rates.length?'저장된 시세 사용':'기본값 사용'):lastCheck?'확인 '+new Date(lastCheck).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'조회 대기');
@@ -1161,7 +1161,7 @@ async function refreshRates(force=false){
   }
 }
 $('rateRefresh').onclick=()=>refreshRates(true);
-const equivalent=(m,date)=>fmtMoney(m)+' 메소 · '+fmtMoney(m*quote(date).v/1e8,2)+' 메포 · '+fmtMoney(m/50000,2)+'원';
+const equivalent=(m,date)=>fmtMoney(m)+' 메소 · '+fmtMoney(m*quote(date).v/1e8)+' 메포 · '+fmtMoney(m/50000,2)+'원';
 const inMeso=({meso,mp,cash,date})=>meso+cash*50000+mp*1e8/quote(date).v;
 const validPayment=p=>paymentKeys.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)&&inMeso(p)>0&&inMeso(p)<=Number.MAX_SAFE_INTEGER;
 function previewSpend(){
@@ -1217,7 +1217,7 @@ function drawSpending(gross){
   $('spentLog').innerHTML='<tr><th>지출일</th><th>사용처</th><th class="n">메소</th><th class="n">메포</th><th class="n">캐시</th><th class="n">환산 메소</th><th class="n">환산 원화</th><th></th></tr>'+
     (expenses.map((p,i)=>({p,i})).sort((a,b)=>b.p.date.localeCompare(a.p.date)||b.i-a.i).map(({p,i})=>
     `<tr><td>${esc(p.date||'날짜 미상')}</td><td>${esc(p.name)}</td>${paymentKeys.map(k=>'<td class="n">'+(p[k]?fmtMoney(p[k],k==='mp'?4:0):'—')+'</td>').join('')}<td class="n">${fmtMoney(expenseValue(p))}</td><td class="n">${fmtMoney(expenseValue(p)/50000,2)}원</td><td>${i>=S.expenses.length?'보스 장비':`<button class="x" aria-label="지출 삭제" data-expense="${i}">✕</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">아직 기록한 지출이 없어요.</td></tr>');
-  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b><span class="${cls(net)}">${fmtMoney(net*quote().v/1e8,2)} 메포 · ${fmtMoney(net/50000,2)}원 상당</span></div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당${used.length?`<br>쓰고 버릴 아이템 ${used.length}건 · ${fk(used.reduce((n,g)=>n+g.value,0))} 메소 포함`:''}</div>`;
+  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b><span class="${cls(net)}">${fmtMoney(net*quote().v/1e8)} 메포 · ${fmtMoney(net/50000,2)}원 상당</span></div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent/50000,2)}원 상당${used.length?`<br>쓰고 버릴 아이템 ${used.length}건 · ${fk(used.reduce((n,g)=>n+g.value,0))} 메소 포함`:''}</div>`;
 }
 
 let gearEdit=null;
