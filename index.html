@@ -91,6 +91,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </div>
 
 <section id="s-paste">
+<div class="row"><a href="https://mapleauction.kr/" target="_blank" rel="noreferrer" style="color:var(--ac)">메이플옥션</a><span id="rateNow" class="mut" role="status"></span><button type="button" class="b g" id="rateRefresh">시세 갱신</button></div>
 <p class="mut">경매장 거래 기록 화면을 전체 선택(Ctrl+A)해서 복사한 뒤 붙여넣으세요. 판매종료(회수)는 자동으로 빼고, 이미 장부에 있는 거래는 건너뛰어요.</p>
 <div class="row"><label>W 판별 <select id="wmode"><option value="auto">자동 감지</option><option value="tag">캡처본 [W] 표시만</option><option value="item">기존 품목 설정</option></select></label>
 <label class="b g">TXT 불러오기<input type="file" id="capture" accept=".txt,text/plain" hidden></label></div>
@@ -105,6 +106,11 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </section>
 
 <section id="s-all">
+<details class="card rateDays">
+<summary style="cursor:pointer;color:var(--ac);font-weight:600">거래일별 메포 시세</summary>
+<p class="mut">전체 구매 기록 중 W 표시가 있는 거래의 원문 금액 10%를 구매 완료일의 메포 시세로 환산합니다. 이미 매수 원가에 포함돼 손익에서 다시 빼지 않아요. 당일 시세가 없으면 직전 시세, 이전 자료도 없으면 1억당 2,100메포를 사용합니다.</p>
+<div class="wrap" style="max-height:315px"><table><thead style="position:sticky;top:0;background:var(--card)"><tr><th class="l">거래일</th><th>시세 기준</th><th>메포 / 1억</th><th>W 건수</th><th>W 메포 (추정)</th></tr></thead><tbody></tbody></table></div>
+</details>
 <div id="allsum"></div>
 <div class="wrap"><table id="allt"></table></div>
 <p class="mut">이번 달 실현손익이 큰 순서예요. 월별 내역과 누적 손익은 장부에서 확인하세요. 실현손익은 판매 대금에서 수수료 3%와 HIFO 원가를 뺀 값이고, 팔지 않은 재고의 예상 이익은 넣지 않아요. 별표(*)가 붙은 품목은 판매가 매수보다 많아서(재고 부족) 그 수량을 매수단가 평균으로 보정한 품목이에요. 관리하지 않는 품목(기어드락, 도원경)은 표와 총계에서 제외해요. 현금으로 산 품목은 판매 개수, 평균 매도금액(수수료 전 개당 판매가), 받은 메소 1억당 현금 원가(수수료 제외 수령 기준)로 보여줘요.</p>
@@ -162,6 +168,11 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </div></section>
 
 <section id="s-led">
+<details class="card rateDays">
+<summary style="cursor:pointer;color:var(--ac);font-weight:600">거래일별 메포 시세</summary>
+<p class="mut">전체 구매 기록 중 W 표시가 있는 거래의 원문 금액 10%를 구매 완료일의 메포 시세로 환산합니다. 이미 매수 원가에 포함돼 손익에서 다시 빼지 않아요. 당일 시세가 없으면 직전 시세, 이전 자료도 없으면 1억당 2,100메포를 사용합니다.</p>
+<div class="wrap" style="max-height:315px"><table><thead style="position:sticky;top:0;background:var(--card)"><tr><th class="l">거래일</th><th>시세 기준</th><th>메포 / 1억</th><th>W 건수</th><th>W 메포 (추정)</th></tr></thead><tbody></tbody></table></div>
+</details>
 <div class="card">
 <div class="row" style="justify-content:space-between;margin-top:0"><b>월별 실현손익</b><select id="profitItem" aria-label="월별 손익 품목"></select></div>
 <div id="profitTable" class="wrap" style="max-height:340px"></div>
@@ -177,7 +188,8 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <div class="row"><input id="md" type="date"><input id="mi" list="il" placeholder="품목" style="width:200px"><datalist id="il"></datalist>
 <select id="mk"><option>구매완료</option><option>판매완료</option></select>
 <input id="mq" type="number" min="1" placeholder="수량" style="width:100px"><input id="mp" type="number" min="1" placeholder="단가" style="width:130px">
-<button class="b" id="madd">추가</button></div></div>
+<label><input id="manualW" type="checkbox"> W ×1.1</label>
+<button class="b" id="madd">추가</button></div><div class="mut" id="manualRate"></div></div>
 <div class="wrap"><table id="lt"></table></div>
 <p class="mut">최근 150건만 보여줘요. 누락분을 추가하면 날짜순으로 다시 계산돼요. 기초재고를 지정한 품목은 지정한 뒤에 추가된 거래만 재고 계산에 반영돼요.</p>
 </section>
@@ -293,7 +305,7 @@ const g=new Map();f.forEach((r,i)=>{const k=r.품목+'|'+r.구분,o=g.get(k)||{m
 const warn=S.rows.length&&!I.dup?`<div class="card dn">장부와 겹치는 거래가 하나도 없어요. 장부의 마지막 거래일(${last()})과 이번 기록 사이에 빠진 거래가 없는지 확인하세요.</div>`:'';
 const trs=[...g.values()].map(o=>{const buy=o.s==='구매완료',ws=o.idx.filter(i=>f[i].w).length;
 const wc=buy?`<label><input type="checkbox" data-g="${esc(o.m)}"${ws===o.n?' checked':''}${ws>0&&ws<o.n?' data-mix="1"':''}> W ×1.1</label> <span class="mut" data-w-count>${ws}/${o.n}건</span>`:'';
-const dt=buy?`<details data-d="${esc(o.m)}"${open.has(o.m)?' open':''}><summary class="mut">건별 보기</summary><div class="wrap" style="max-height:220px;overflow:auto"><table><tr><th class="l">W<th>수량<th>원문 단가<th>적용 단가</tr>${o.idx.map(i=>`<tr><td class="l"><input type="checkbox" data-r="${i}"${f[i].w?' checked':''}><td>${F(f[i].수량)}<td>${F(f[i].p0)}<td data-w-price>${F(wPrice(f[i]))}</tr>`).join('')}</table></div></details>`:'';
+const dt=buy?`<details data-d="${esc(o.m)}"${open.has(o.m)?' open':''}><summary class="mut">건별 보기</summary><div class="wrap" style="max-height:220px;overflow:auto"><table><tr><th class="l">W<th>수량<th>원문 단가<th>적용 단가<th>W 메포 (추정)</tr>${o.idx.map(i=>`<tr><td class="l"><input type="checkbox" data-r="${i}"${f[i].w?' checked':''}><td>${F(f[i].수량)}<td>${F(f[i].p0)}<td data-w-price>${F(wPrice(f[i]))}<td data-w-mp>${previewMP(f[i])}</tr>`).join('')}</table></div></details>`:'';
 return`<tr><td class="l">${esc(o.m)}<td class="l">${o.s}<td>${o.n}<td>${F(o.q)}<td data-w-total>${F(o.t)}<td class="l" data-w-group>${wc}${dt}</tr>`}).join('');
 $('prev').innerHTML=`<div class="card">${I.tagged?'캡처본 [W] 표시':'기존 품목 설정'} 기준 · 분석 시 W 구매 ${I.w}건<br>거래 ${I.n}건 인식, 신규 ${f.length}건, 이미 있는 거래 ${I.dup}건, 회수(판매종료) ${I.skip}건 제외${I.unk?`, 형식이 맞지 않는 거래 ${I.unk}건은 인식하지 못해 제외`:''}</div>${warn}`+
 (f.length?`<div class="wrap"><table><tr><th class="l">품목<th class="l">구분<th>건수<th>수량<th>총금액<th class="l">W (구매 단가 ×1.1)</tr>${trs}</table></div>`:'');
@@ -326,14 +338,14 @@ S.rows.push({ID:id,완료일:r.완료일,품목:r.품목,구분:r.구분,수량:
 관리:r.관리||(OWN.includes(r.품목)?'관리':'비관리'),자료원본:r.자료원본||'CSV 병합 '+st,원본순번:r.원본순번||'',수령일:r.수령일||r.완료일,메모:r.메모||'누락분 추가'})}
 await done(`누락된 ${F(fresh.length)}건을 추가했어요. (이미 있는 ${F(dup)}건 제외)`)}
 async function manualAdd(){
-const d=$('md').value,it=$('mi').value.trim(),k=$('mk').value,q=+$('mq').value,p=+$('mp').value;
+const d=$('md').value,it=$('mi').value.trim(),k=$('mk').value,q=+$('mq').value,p0=+$('mp').value,w=k==='구매완료'&&$('manualW').checked,p=wPrice({p0,w});
 if(!d||!it||!(q>0)||!(p>0))return say('완료일, 품목, 수량, 단가를 모두 입력하세요.');
 const row={완료일:d,품목:it,구분:k,수량:q,단가:p};
 if(S.rows.some(r=>key(r)===key(row))&&!confirm('같은 날짜·품목·수량·단가의 거래가 이미 있어요. 그래도 추가할까요?'))return;
 const t=q*p,sell=k==='판매완료',fee=sell?Math.floor(t*.03):0;
 S.rows.push({ID:`MAPLE_${stamp()}_A${Date.now()%100000}`,완료일:d,품목:it,구분:k,수량:q,단가:p,총금액:t,판매수수료:fee,실수령매출:sell?t-fee:0,
-관리:OWN.includes(it)?'관리':'비관리',자료원본:'직접 입력',원본순번:'',수령일:d,메모:'누락분 직접 추가'});
-$('mq').value='';$('mp').value='';
+관리:OWN.includes(it)?'관리':'비관리',자료원본:'직접 입력',원본순번:'',수령일:d,메모:w?'누락분 직접 추가 (W×1.1)':'누락분 직접 추가'});
+$('mq').value='';$('mp').value='';$('manualW').checked=false;previewManualRate();
 await done(`${it} ${k} ${F(q)}개를 장부에 추가했어요.`)}
 
 /* HIFO: 판매 때 가장 비싼 매수분부터 차감 */
@@ -645,6 +657,7 @@ for(const r of S.rows)if(r.품목===it&&r.구분==='판매완료'){q+=r.수량;g
 if(!q)return'';
 return`<tr><td>-<td class="l">${esc(it)} <span class="mut">(현금 ${F(CASH[it])}원)</span><td>-<td>${F(q)}개 판매<td>개당 ${F(g/q)}<td>1억당 ${F(q*CASH[it]/n*1e8)}원</tr>`}
 function all(){
+drawRateDays();
 const cl=profitClass,rs=[];let tc=0,tr=0;
 for(const it of SHOWN){const r=hifo(it);if(r.qty||r.buy||r.sell||r.months[currentMonth()])rs.push({it,r,gain:monthProfit(r)})}
 rs.sort((a,b)=>b.gain-a.gain);
@@ -733,10 +746,10 @@ $('profitTable').innerHTML=`<table><thead style="position:sticky;top:0;backgroun
 $('profitNote').textContent=[...notes].join(' ');
 }
 function led(){
-renderProfit();
+renderProfit();drawRateDays();
 const f=$('lf').value,rs=S.rows.filter(r=>!f||r.품목===f).slice(-150).reverse();
-$('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액</tr>'+
-rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
+$('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">구분<th>수량<th>단가<th>총금액<th>W 수수료 (추정)</tr>'+
+rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}<td>${originalW(r)?wLabel(originalW(r),r.완료일):"—"}</tr>`).join('')}
 function render(){
 $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
 const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-set')wlist();if(on==='s-bnd')refreshBands();if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
@@ -846,6 +859,7 @@ for(const box of boxes){
   r.w=t.checked;
   if(t===master)box.checked=r.w;
   box.closest('tr').querySelector('[data-w-price]').textContent=F(wPrice(r));
+  box.closest('tr').querySelector('[data-w-mp]').textContent=previewMP(r);
  }
  if(r.w)count++;
  total+=wPrice(r)*r.수량;
@@ -1009,6 +1023,105 @@ async function startCaptureSync(){
  setInterval(sync,60000);
  await sync();
 }
+
+const fmtMoney=(n,digits=0)=>n.toLocaleString('ko-KR',{maximumFractionDigits:digits});
+// 메이플옥션 공개 시세만 조회한다. 장부 데이터는 전송하지 않는다.
+const rateKey='chal_ledger_v1_mp_rates', fallbackRate={date:'',v:2100};
+function cleanRates(points){
+  if(!Array.isArray(points))return [];
+  const today=new Date(Date.now()+32400000).toISOString().slice(0,10);
+  return points.filter(p=>p&&typeof p.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&p.date<=today&&
+    Number.isFinite(Date.parse(p.date))&&new Date(p.date).toISOString().startsWith(p.date)&&
+    Number.isFinite(p.v)&&p.v>=100&&p.v<=100000).map(({date,v})=>({date,v})).sort((a,b)=>b.date.localeCompare(a.date));
+}
+let rates=[],lastCheck=0,checking=false,rateError=false;
+try{
+  const cache=JSON.parse(localStorage.getItem(rateKey));
+  rates=cleanRates(cache?.points);
+  if(rates.length&&Number.isSafeInteger(cache.time)&&cache.time<=Date.now())lastCheck=cache.time;
+}catch{}
+const quote=date=>rates.find(p=>!date||p.date<=date)||fallbackRate;
+const rateLabel=date=>{
+  const p=quote(date);
+  return '1억 메소 = '+fmtMoney(p.v,2)+' 메포 ('+(p.date?p.date+' 기준':'기본값')+')';
+};
+// 거래가의 10%를 구매일 시세로 환산한다. 메소 원가에는 이미 10%가 포함된다.
+const wPoints=(total,date)=>total*0.1/1e8*quote(date).v;
+const wLabel=(total,date)=>'W 약 '+fmtMoney(wPoints(total,date),4)+' 메포';
+function drawRateDays(){
+  const days=new Map();
+  function add(date,total){
+    const key=date||'';
+    if(!days.has(key))days.set(key,{count:0,amount:0});
+    const row=days.get(key);
+    if(total>0){row.count++;row.amount+=total}
+  }
+  for(const r of S.rows)if(r.구분==='구매완료')add(r.완료일,originalW(r));
+  const dates=[...days.keys()].sort();
+  let count=0,sum=0;
+  const body=dates.map(date=>{
+    const row=days.get(date),p=quote(date),mp=wPoints(row.amount,date);
+    count+=row.count;sum+=mp;
+    const source=!p.date?'기본값':p.date===date?'당일':p.date+(date?' (직전)':' (최신)');
+    return `<tr><td class="l">${esc(date||'날짜 미상')}</td><td>${source}</td><td class="n">${fmtMoney(p.v,2)}</td><td class="n">${row.count}</td><td class="n">${row.count?fmtMoney(mp,4):'—'}</td></tr>`;
+  }).join('');
+  for(const panel of document.querySelectorAll('.rateDays')){
+    panel.querySelector('tbody').innerHTML=body;
+    panel.querySelector('summary').textContent='거래일별 메포 시세 · W '+count+'건 · 약 '+fmtMoney(sum,2)+' 메포';
+  }
+}
+function rateStatus(){
+  $('rateNow').textContent=rateLabel()+' · '+(checking?'조회 중…':rateError?'조회 실패 · '+(rates.length?'저장된 시세 사용':'기본값 사용'):lastCheck?'확인 '+new Date(lastCheck).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'조회 대기');
+  $('rateRefresh').disabled=checking;
+}
+async function refreshRates(force=false){
+  if(checking||(!force&&(document.hidden||Date.now()-lastCheck<(rateError?900000:21600000))))return;
+  checking=true;
+  rateStatus();
+  try{
+    const opts={credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000),redirect:'error'};
+    // 공개 페이지의 브라우저용 키를 읽되, 원격 코드를 실행하거나 저장하지 않는다.
+    const page=await fetch('https://mapleauction.kr/',opts);
+    if(!page.ok)throw Error();
+    const key=(await page.text()).match(/\bconst\s+SB_KEY\s*=\s*['"]([A-Za-z0-9._-]+)['"]/)?.[1];
+    if(!key)throw Error();
+    const res=await fetch('https://qjldhyiwffeqhzmnppta.supabase.co/rest/v1/prices?select=data&tab=eq.meso',{...opts,headers:{apikey:key}});
+    if(!res.ok)throw Error();
+    const points=cleanRates((await res.json())?.[0]?.data?.points);
+    if(!points.length||points[0].date<rates[0]?.date)throw Error();
+    rates=cleanRates([...new Map([...rates,...points].map(p=>[p.date,p])).values()]);
+    lastCheck=Date.now();
+    rateError=false;
+    try{localStorage.setItem(rateKey,JSON.stringify({time:lastCheck,points:rates}))}catch{}
+  }catch{lastCheck=Date.now();rateError=true}
+  finally{checking=false;rateStatus()}
+  if(!rateError){
+    previewManualRate();
+    for(const box of document.querySelectorAll('#prev [data-r]')){
+      const r=S.pend?.[+box.dataset.r];
+      if(r)box.closest('tr').querySelector('[data-w-mp]').textContent=previewMP(r);
+    }
+    if($('s-led').classList.contains('on'))led();else drawRateDays();
+  }
+}
+$('rateRefresh').onclick=()=>refreshRates(true);
+
+// 본섭 CSV에는 원문 단가를 1.1배로 반올림한 값이 저장된다.
+function originalW(r){
+ return r.구분==='구매완료'&&/W[×x*]1[.]1/i.test(r.메모||'')?Math.round(r.단가/1.1)*r.수량:0;
+}
+function previewMP(r){return r.w?fmtMoney(wPoints(r.p0*r.수량,r.완료일),4):'—'}
+function previewManualRate(){
+ const sell=$('mk').value==='판매완료',w=$('manualW'),p0=+$('mp').value,q=+$('mq').value,d=$('md').value;
+ w.disabled=sell;
+ if(sell)w.checked=false;
+ $('manualRate').textContent=w.checked?rateLabel(d)+(p0>0&&q>0?' · '+wLabel(p0*q,d)+' · 적용 원가 '+F(wPrice({p0,w:true})*q)+' 메소':' · W 적용 전 단가를 입력하세요.'):'';
+}
+for(const id of ['mk','manualW','md','mp','mq'])$(id).addEventListener('input',previewManualRate);
+rateStatus();
+document.addEventListener('visibilitychange',()=>refreshRates());
+setInterval(()=>refreshRates(),60000);
+refreshRates();
 
 (async()=>{S.rows=(await kv.get('rows'))||[];S.base=(await kv.get('base'))||{};render();startCaptureSync().catch(e=>$('captureStatus').textContent=e.message)})();
 </script></body></html>
