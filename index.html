@@ -178,7 +178,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <section id="s-bnd">
 <div class="switches"><button class="b" id="bandsTab" aria-pressed="true">원가 분포</button><button class="b" id="gapTab" aria-pressed="false">시세 괴리</button><button class="b" id="lowTab" aria-pressed="false">수익미달</button></div>
 <div id="lowPane" hidden>
-<b>예상 수익률이 10% 미만인 보유 품목</b>
+<b>예상 수익률 10% 미만 · 시세 괴리 품목 제외</b>
 <p class="mut">최근 실판매 최대 5건의 수량 가중평균을 1메소 단위로 반올림해요. 판매 수수료 3%를 빼고 보유 평균 매수가와 비교해 수익률이 낮은 순으로 표시해요.</p>
 <div id="lowList"></div><p class="mut" id="lowMissing"></p>
 </div>
@@ -556,7 +556,7 @@ function showLow(items){
   <span class="mut">보유 ${F(r.qty)}개</span></div>
   <div class="simGrid">${card('평균 매수가',F(avg))}${card('최근 실판매 '+sales.length+'건 평균',F(sell))}${card('10% 달성 최소 매도가',F(need))}${card('더 받아야 할 금액','+'+F(need-sell)+' 메소')}</div>
   <div class="row"><button class="b" data-action="gain" data-it="${esc(it)}">수익보기</button><button class="b g" data-action="rotate" data-it="${esc(it)}">회전매매</button><button class="b g" data-action="dist" data-it="${esc(it)}">원가 분포</button></div></div>`;
- }).join('')||'<p>계산 가능한 보유 품목 중 수익률이 10% 미만인 품목이 없어요.</p>';
+ }).join('')||'<p>시세 괴리 품목을 제외하면 수익미달에 해당하는 품목이 없어요.</p>';
  const missing=watch.filter(x=>x.r.qty&&(!x.sales.length||!x.avg));
  $('lowMissing').textContent=missing.length?'판단 보류 · '+missing.map(x=>x.it+(x.avg?' (실판매 없음)':' (원가 없음)')).join(', '):'';
 }
@@ -578,7 +578,7 @@ function refreshBands(){
  watch=SHOWN.map(it=>marketCheck(it));
  const list=watch.filter(x=>x.gap).sort((a,b)=>a.price/a.avg-b.price/b.avg);
  $('gapTab').textContent='시세 괴리 · '+list.length;
- const low=watch.filter(x=>x.avg>0&&x.sales.length).map(x=>{
+ const low=watch.filter(x=>!x.gap&&x.avg>0&&x.sales.length).map(x=>{
   const sell=Math.round(x.price),need=Math.ceil(x.r.cost*110/(97*x.r.qty));
   return {...x,sell,need,rate:(sell*.97/x.avg-1)*100};
  }).filter(x=>x.sell<x.need).sort((a,b)=>a.rate-b.rate);
