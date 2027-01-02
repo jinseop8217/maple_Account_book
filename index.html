@@ -39,6 +39,51 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 .l{text-align:left}th{color:var(--mut);font-weight:500}
 .up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
 #msg{min-height:20px;color:var(--mut)}
+
+#audt{table-layout:fixed;font-size:13px}
+#audt :is(td,th){padding:7px 4px;white-space:normal;overflow-wrap:anywhere}
+#audt input{width:100%;padding:7px 4px;text-align:right}
+#audt button{padding:6px 7px;margin:2px;white-space:nowrap}
+#audt td:first-child{font-weight:600}
+#audt small{display:block;color:var(--mut);font-weight:400}
+#audt th:first-child{width:22%}
+#audt th:last-child{width:19%}
+#audt th:nth-child(5){width:10%}
+#audt input::-webkit-inner-spin-button{-webkit-appearance:none}
+#s-bnd :is(select,input){max-width:100%;min-width:0}
+#s-bnd input[type=number]{width:125px}
+#s-bnd .row{gap:10px}
+.switches{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+.switches button{border:1px solid var(--line);color:var(--ink);background:var(--card)}
+.switches button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:var(--card)}
+#s-bnd details summary,.sim summary{cursor:pointer;color:var(--ac);font-weight:600}
+#s-bnd .card,.sim{margin:12px 0}
+#s-bnd p,.sim p{margin:8px 0}
+#gapList button{text-align:left;font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px;cursor:pointer}
+#gapList button[aria-pressed=true]{border-color:var(--ac);box-shadow:inset 3px 0 var(--ac)}
+#gapList button span{display:block;font-size:13px}
+#gapList,.simGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:8px;margin:10px 0}
+.simGrid>div{padding:9px;border-radius:6px;background:var(--bg);overflow-wrap:anywhere}
+.simGrid small{display:block;color:var(--mut)}
+.simGrid b{font-size:16px;font-variant-numeric:tabular-nums}
+.sim input[type=range]{width:100%;accent-color:var(--ac);padding:0;margin:8px 0}
+.sim input[type=number]{width:120px}
+.meter{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
+.meter i{flex:1;background:var(--line);border-radius:4px;overflow:hidden}
+.meter i span{display:block;height:9px;background:var(--ac)}
+.meter b{min-width:87px;text-align:right}
+.sim .wrap{max-height:245px}
+.sim th{position:sticky;top:0;background:var(--card)}
+@media(max-width:840px){
+ #audt,#audt tbody{display:block}
+ #audt tr:first-child{display:none}
+ #audt tr[data-it]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:8px;background:var(--card);margin:10px 0;padding:8px}
+ #audt td{border:none;text-align:left}
+ #audt td:first-child{grid-column:1/-1;font-size:15px}
+ #audt td::before{content:attr(data-label);display:block;color:var(--mut);font-size:12px}
+ #audt td:last-child{grid-column:2/-1;align-self:end;text-align:right}
+ #audt input{text-align:left}
+}
 </style></head><body><main>
 <header><h1>경매장 장부</h1><span id="sum" class="mut"></span></header>
 <div class="tabs">
@@ -67,7 +112,8 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 
 <section id="s-inv" class="on">
 <div class="row"><select id="item"></select>
-<label><input type="checkbox" id="rot"> 현재 시세와 괴리 발생</label></div>
+<label><input type="checkbox" id="rot"> 회전매매 계산</label>
+<button class="b g" id="gapLink" hidden>시세 괴리 보기</button></div>
 <div id="stats"></div>
 <div id="sell" class="card">
 <b>매도가 계산</b>
@@ -93,14 +139,27 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </section>
 
 <section id="s-bnd">
-<div class="row"><select id="bitem"></select>
-<label>구간 단위 <input id="bu" type="number" min="1" style="width:130px"> 메소 <span id="bun" class="mut"></span></label></div>
-<div class="row"><label>합치기 시작 <input id="bs" type="number" min="0" max="50" style="width:70px">% 이하인 구간부터</label>
-<label>합친 수량이 <input id="be" type="number" min="0" max="100" style="width:70px">% 이상이면 한 구간으로 표시</label></div>
-<p class="mut" id="bhint"></p>
-<div class="wrap"><table id="bt"></table></div>
-<p class="mut">구간 단위를 비우면 평균 원가가 5,000메소 이하일 때는 50메소, 그보다 높을 때는 평균 원가의 약 5%를 자동 추천 단위로 써요. 합치기 시작 기준을 0으로 두면 구간을 합치지 않고 전부 따로 보여줘요. 10만 단위는 100000으로 입력하세요.</p>
-</section>
+<div class="switches"><button class="b" id="bandsTab" aria-pressed="true">원가 분포</button><button class="b" id="gapTab" aria-pressed="false">시세 괴리</button></div>
+<div id="distPane">
+<div class="row"><select aria-label="품목" id="bitem"></select><span class="mut" id="bun"></span></div>
+<div class="card">
+<b>가격대를 어떻게 나눌까요?</b>
+<div class="switches" id="bandModes"><button class="b" data-mode="auto">추천</button><button class="b" data-mode="fine">합치지 않기</button><button class="b" data-mode="custom">직접 설정</button></div>
+<div id="bandAdvanced" hidden>
+<div class="row"><label>가격 간격 <input id="bu" type="number" min="1" placeholder="자동"> 메소</label></div>
+<div class="row"><label>합치기 시작 <input id="bs" type="number" min="0" max="50" placeholder="7"> % 이하</label>
+<label>합치기 종료 <input id="be" type="number" min="0" max="100" placeholder="10"> % 이상</label></div></div>
+<p id="bandExplain"></p>
+<details><summary>예시로 이해하기</summary><p>간격이 5만 메소면 100만 이상~105만 미만을 한 줄에 모아요. 수량이 적은 구간은 추천 설정에서 합쳐 보여줘요.</p>
+<p>예를 들어 전체 100개 중 한 구간에 4개가 있으면 7% 이하라서 합치기 시작해요. 다음 구간에 6개가 있으면 합계가 10개(10%)가 돼서 거기서 멈춰요. 끝에 남은 소량은 앞 구간에 붙여요.</p>
+<p>비중은 해당 줄의 수량 비율이고, 누적 비중은 가장 싼 구간부터 그 줄까지 더한 비율이에요. 설정은 표에만 적용돼요.</p></details></div>
+<p class="mut" id="bhint"></p><div class="wrap"><table id="bt"></table></div></div>
+<div id="gapPane" hidden>
+<b>최근 판매가가 평균 매수가보다 낮은 품목</b>
+<p class="mut">보유 중인 품목의 최근 판매 5건을 수량으로 가중 평균해요. 시세 비교는 수수료 차감 전, 본전 계산은 3% 차감 후 기준이에요.</p>
+<div id="gapList"></div><div id="gapDetail"></div>
+<details><summary>나머지 품목 확인</summary><div id="gapOther"></div></details>
+</div></section>
 
 <section id="s-led">
 <div class="card">
@@ -342,6 +401,11 @@ if(reset){$('rot').checked=localStorage.getItem('c:'+it)==='1';$('pbe').checked=
 $('stats').innerHTML=`<div class="stats"><div class="hero"><small>최소 매도가</small><b>${r.qty?F(p10):'-'}</b></div>`+
 card('평균 매수가',F(avg))+card('보유 수량',F(r.qty))+card('총 재고원가',M(r.cost))+
 card(monthLabel(currentMonth())+' 실현손익',M(monthProfit(r)),profitClass(monthProfit(r)))+'</div>'+(r.short>0?`<p class="mut">판매가 매수보다 ${F(r.short)}개 많아서 재고가 부족해요. 이 수량의 원가는 ${r.shortFrom}부터 현재까지의 매수단가 평균(${F(r.shortAvg)})으로 보정해 실현손익에 반영했어요. 판매단가는 원가에 쓰지 않아요. 나중에 해당 기간의 매수 내역이 장부에 추가되면 실제 매수가가 먼저 적용되고, 그래도 남는 부족분만 보정돼요.${r.noBuy?' 이 품목은 매수 기록이 전혀 없어 원가를 0으로 계산했어요.':''}</p>`:'');
+if(reset){
+ const m=marketCheck(it,r);
+ $('gapLink').hidden=!m.gap;
+ $('gapLink').textContent='시세 괴리 · 최근 5건 평균 '+F(m.price)+'메소 → 본전 계산';
+}
 plan(r,avg);sellcalc(r,avg);
 
 /* 매수원가 구간: 기본 10개 + 시세 괴리 체크 시 고가 방향 2배 폭 5개 추가 */
@@ -467,19 +531,114 @@ const w=nice(avg*.05||1),bk=new Map();for(const x of L){const k=Math.floor(x.p/w
 const top=[...bk].sort((a,b)=>b[1]-a[1]).slice(0,5);
 o.innerHTML=`<div class="stats">${card('제안 목표 판매가',F(S.msug),'up')}${card('수량 가중 평균',F(avg))}${card('중앙값 (수량 기준)',F(med))}${card('분석 매물',`${F(L.length)}건 / ${F(Q)}개`)}</div>`+
 `<div class="wrap"><table><tr><th class="l">매물이 많은 가격 구간 TOP 5<th>수량</tr>${top.map(([k,q])=>`<tr><td class="l">${F(k)} ~ ${F(k+w)}<td>${F(q)}개</tr>`).join('')}</table></div>`}
+function marketCheck(it,r=hifo(it)){
+ const avg=r.qty?r.cost/r.qty:0;
+ const sales=S.rows.map((row,i)=>({row,i})).filter(({row})=>row.품목===it&&row.구분==='판매완료'&&row.수량>0)
+ .sort((a,b)=>b.row.완료일.localeCompare(a.row.완료일)||b.i-a.i).slice(0,5).map(x=>x.row);
+ const qty=sales.reduce((v,x)=>v+x.수량,0);
+ const price=qty?sales.reduce((v,x)=>v+x.단가*x.수량,0)/qty:0;
+ return {it,r,sales,avg,price,gap:r.qty>0&&sales.length===5&&price<avg};
+}
+let selectedGap='',watch=[];
+function showBands(gap){
+ $('gapPane').hidden=!gap;$('distPane').hidden=gap;
+ $('bandsTab').setAttribute('aria-pressed',!gap);$('gapTab').setAttribute('aria-pressed',gap);
+ refreshBands();
+}
+function refreshBands(){
+ watch=SHOWN.map(it=>marketCheck(it));
+ const list=watch.filter(x=>x.gap).sort((a,b)=>a.price/a.avg-b.price/b.avg);
+ $('gapTab').textContent='시세 괴리 · '+list.length;
+ if($('gapPane').hidden){bnd(true);return}
+ if(!list.some(x=>x.it===selectedGap))selectedGap=list[0]?.it||'';
+ $('gapOther').innerHTML=watch.filter(x=>!x.gap).map(x=>`<p>${esc(x.it)} · ${!x.r.qty?'보유 재고 없음':x.sales.length<5?'판매 '+x.sales.length+'건 / 5건 필요':'평균 판매가가 매수가 이상'}</p>`).join('')||'없음';
+ $('gapList').innerHTML=list.map(x=>`<button data-gap="${esc(x.it)}" aria-pressed="${x.it===selectedGap}"><b>${esc(x.it)}</b><span class="dn">평균 매수가보다 ${((1-x.price/x.avg)*100).toFixed(2)}% 낮음</span><span>${F(x.price)}메소 · 재고 ${F(x.r.qty)}개</span></button>`).join('')||'<p>현재 조건에 해당하는 품목이 없습니다.</p>';
+ $('gapList').onclick=e=>{const btn=e.target.closest('[data-gap]');if(btn){selectedGap=btn.dataset.gap;refreshBands()}};
+ const x=list.find(x=>x.it===selectedGap),o=$('gapDetail');
+ if(!x){o.innerHTML='';return}
+ const {it,r,avg,price,sales}=x;
+ const pb=localStorage.getItem('gapBuy:'+it)||localStorage.getItem('pb:'+it)||'';
+ o.innerHTML=`<div class="card"><div class="row"><b>${esc(it)}</b><button class="b g" id="seeBands">원가 분포 보기</button></div>
+ <div class="simGrid">${card('최근 5건 평균 판매가',F(price))}${card('보유 평균 매수가',F(avg))}${card('수수료 반영 본전 판매가',F(Math.ceil(avg/.97)))}</div>
+ <details><summary>판매 5건 확인 · ${esc(sales[4].완료일)} ~ ${esc(sales[0].완료일)}</summary>
+ <div class="wrap"><table><tr><th class="l">판매일<th>수량<th>판매 단가<th>평균 매수가 대비</tr>${sales.map(t=>`<tr><td class="l">${esc(t.완료일)}<td>${F(t.수량)}<td>${F(t.단가)}<td class="${profitClass(t.단가-avg)}">${F(t.단가-avg)}</tr>`).join('')}</table></div></details>
+ <div class="row"><label>예상 판매가 <input id="gapSell" type="number" min="1" value="${Math.round(price)}"></label>
+ <label>재매수가 <input id="gapBuy" type="number" min="1" placeholder="직접 입력"></label></div>
+ <div id="gapSim"></div></div>`;
+ $('seeBands').onclick=()=>{$('bitem').value=it;showBands(false)};
+ $('gapBuy').value=pb;
+ const update=()=>{const ps=+$('gapSell').value,buy=+$('gapBuy').value;
+ if(ps>0)showSimulation($('gapSim'),r,ps,buy>0?buy:0);
+ else $('gapSim').textContent='예상 판매가를 입력하세요.'};
+ $('gapSell').oninput=update;$('gapBuy').oninput=()=>{localStorage.setItem('gapBuy:'+it,$('gapBuy').value);update()};update();
+}
+// 수량을 유지한 채 비싼 매수분을 싼 재고로 교체할 때 필요한 최소 회전량
+function rotationLimit(r,ps,pb){
+ let diff=r.cost*100-ps*97*r.qty,n=0;
+ if(diff<=0)return 0;
+ if(!pb||pb*100>ps*97)return null;
+ for(let i=r.lots.length-1;i>=0&&diff>0;i--){
+  const [p,q]=r.lots[i],gain=(p-pb)*100;if(gain<=0)break;
+  const take=Math.min(q,Math.ceil(diff/gain));n+=take;diff-=gain*take;
+ }
+ return diff>0?null:n;
+}
+function rotationAt(r,ps,pb,n){
+ let left=n,cost=0,next=0,steps=[];
+ for(let i=r.lots.length-1;i>=0;i--){
+  const [p,q]=r.lots[i],take=Math.min(left,q);cost+=take*p;left-=take;
+  if(q>take&&!next)next=p;
+  if(take)steps.push([p,q,take]);
+  else if(steps.length===0)steps.push([p,q,0]);
+  if(next)break;
+ }
+ const qty=pb?r.qty:r.qty-n,remain=r.cost-cost+n*pb;
+ const realized=n*ps-Math.floor(n*ps*.03)-cost;
+ const net=qty*ps-Math.floor(qty*ps*.03);
+ return {steps,qty,avg:qty?remain/qty:0,realized,combined:realized+net-remain,next:Math.max(next,n?pb:0)};
+}
+function showSimulation(o,r,ps,pb){
+ const limit=rotationLimit(r,ps,pb),avg=r.cost/r.qty;
+ const start=limit??r.lots.at(-1)[1];
+ const sign=v=>(v>0?'+':'')+F(v);
+ o.innerHTML=`<div class="sim"><b>본전치기 미리보기 · HIFO</b>
+ <p>${!pb?'재매수가를 입력하기 전에는 비싼 재고부터 판매만 해요.':limit===null?'이 재매수가로는 회전 후 평균 원가가 본전 기준에 도달하지 않아요.':limit===0?'현재 평균 원가가 이미 본전 기준 이하예요.':`평균 원가를 본전 기준까지 낮추려면 최소 <b>${F(limit)}개</b>를 팔고 같은 수량을 다시 사야 해요.`}</p>
+ <div class="row"><label>${pb?'회전':'판매'} 수량 <input data-units type="number" min="0" max="${r.qty}"></label> / ${F(r.qty)}개
+ <button class="b g" data-zero>판매 전</button>${pb&&limit!==null?'<button class="b g" data-target>본전 수량</button>':''}</div>
+ <input type="range" min="0" step="1" max="${r.qty}" aria-label="모의 판매 수량" data-range>
+ <div data-result></div><p class="mut">수수료 3% 적용 · 본전 기준은 회전 후 재고의 평균 원가 기준입니다. 회전 중 발생한 손실은 전체 예상 손익에 포함돼요. 장부에는 기록되지 않아요.</p></div>`;
+ const el=k=>o.querySelector('[data-'+k+']');
+ function draw(n){
+  n=Math.max(0,Math.min(r.qty,Math.floor(+n||0)));
+  el('units').value=el('range').value=n;
+  const {steps,qty,avg:after,realized,combined,next}=rotationAt(r,ps,pb,n);
+  const scale=Math.max(avg,after,ps*.97,1);
+  const bar=(l,v,c)=>`<div class="meter"><span>${l}</span><i><span style="width:${v/scale*100}%;background:var(--${c})"></span></i><b>${F(v)}</b></div>`;
+  el('result').innerHTML=bar('현재 원가',avg,'mut')+bar('변경 원가',after,after<=ps*.97?'up':'dn')+bar('본전 기준',ps*.97,'ac')+
+  `<div class="simGrid">${card('이번 판매 손익',sign(realized),profitClass(realized))}${card('잔여분도 같은 가격에 팔 때 총손익',sign(combined),profitClass(combined))}${card('다음에 차감할 매수 단가',next?F(next):'재고 없음')}${card('남은 수량',F(qty)+'개')}</div>
+  <b>매수 단가가 높은 순서로 차감</b><div class="wrap"><table><tr><th>매수 단가<th>기존 수량<th>판매 수량<th>남은 기존 재고</tr>${steps.map(([p,q,t])=>`<tr><td>${F(p)}<td>${F(q)}<td class="dn">${F(t)}<td>${F(q-t)}</tr>`).join('')}</table></div>`+
+  (pb&&n?`<p class="mut">${F(pb)}메소에 ${F(n)}개 재매수 반영</p>`:'');
+ }
+ el('range').oninput=e=>draw(e.target.value);
+ el('units').oninput=e=>{if(e.target.value!=='')draw(e.target.value)};
+ el('units').onchange=e=>draw(e.target.value);
+ el('zero').onclick=()=>draw(0);if(el('target'))el('target').onclick=()=>draw(limit);draw(start);
+}
+
 function plan(r,avg){
 const on=$('rot').checked,o=$('planout');$('plan').hidden=!on;if(!on)return;recent();
 const ps=+$('ps').value,pb=+$('pb').value;
-if(!(ps>0&&pb>0)){o.textContent='목표 판매가와 목표 매수가를 입력하면 계산해요.';return}
+if(!(ps>0&&($('pbe').checked||pb>0))){o.textContent='목표 판매가와 목표 매수가를 입력하면 계산해요.';return}
 if(!r.qty){o.textContent='보유 재고가 없어요.';return}
-const be=$('pbe').checked,thr=be?ps*.97:ps*.97/1.1,goal=be?'본전':'10% 이익';
-if(avg<=thr){o.textContent=`이미 평균 매수가(${F(avg)})가 기준(${F(Math.floor(thr))}) 이하라서, ${F(ps)}에 팔면 수수료 제외 ${be?'본전 이상':'10% 이상 이익'}이에요.`;return}
+if($('pbe').checked){showSimulation(o,r,ps,Math.max(0,pb));return}
+const thr=ps*.97/1.1,goal='10% 이익';
+if(avg<=thr){o.textContent=`이미 평균 매수가(${F(avg)})가 기준(${F(Math.floor(thr))}) 이하라서, ${F(ps)}에 팔면 수수료 제외 10% 이상 이익이에요.`;return}
 if(pb>=thr){o.innerHTML=`<span class="dn">목표 매수가 ${F(pb)}이(가) 기준 ${F(Math.floor(thr))} 이상이라서, 몇 개를 회전해도 ${goal} 구간에 도달할 수 없어요. 목표 매수가를 ${F(Math.floor(thr))} 아래로 잡아주세요.</span>`;return}
 let D=r.cost-thr*r.qty,units=0,C=r.cost;
 for(let i=r.lots.length-1;i>=0&&D>0;i--){const[p,q]=r.lots[i],g=p-pb;if(g<=0)break;
 const t=Math.min(q,Math.ceil(D/g));units+=t;C-=t*g;D-=t*g}
 if(D>0){o.innerHTML=`<span class="dn">현재 재고로는 이 조건에서 ${goal} 구간에 도달하지 못해요.</span>`;return}
-o.innerHTML=`<div class="stats plan-result"><div class="hero"><small>${be?'본전치기를 위한 최소 회전 수량':'현재 시세를 고려한 최소 회전 수량'}</small><b>${F(units)}개</b></div>`+
+o.innerHTML=`<div class="stats plan-result"><div class="hero"><small>현재 시세를 고려한 최소 회전 수량</small><b>${F(units)}개</b></div>`+
 card('도달 시 평균 매수가',F(C/r.qty))+'</div>'}
 function cashRow(it){let q=0,g=0,n=0;
 for(const r of S.rows)if(r.품목===it&&r.구분==='판매완료'){q+=r.수량;g+=r.총금액;n+=r.실수령매출||r.총금액-Math.floor(r.총금액*.03)}
@@ -496,9 +655,15 @@ $('allt').innerHTML='<tr><th>순위<th class="l">품목<th>이번 달 실현손�
 $('allsum').innerHTML=`<div class="stats sum"><div class="hero"><small>${monthLabel(currentMonth())} 실현손익</small><b class="${cl(tr)}">${M(tr)}</b></div>`+card('총 재고원가',M(tc))+'</div>'}
 const avgBuy=it=>{let q=0,c=0;for(const r of S.rows)if(r.품목===it&&r.구분==='구매완료'){q+=r.수량;c+=r.수량*r.단가}return q?c/q:0};
 function aud(){
-$('audt').innerHTML='<tr><th class="l">품목<th>계산상 재고<th>평균 매수가<th>실제 재고<th>차이<th>부족분 단가(선택)<th><th class="l">현재 기준일</tr>'+
+$('audt').innerHTML='<tr><th class="l">품목 · 기준일<th>계산상 재고<th>평균 매수가<th>실제 재고<th>차이<th>부족분 단가<th>기준점 관리</tr>'+
 SHOWN.map(it=>{const r=hifo(it),b=S.base[it],avg=r.qty?r.cost/r.qty:0;
-return`<tr data-it="${esc(it)}" data-q="${r.qty}"><td class="l">${esc(it)}<td>${F(r.qty)}${r.short?` <span class="dn">(부족 ${F(r.short)})</span>`:''}<td>${F(avg)}<td><input type="number" min="0" class="ai" style="width:110px"><td class="df">-<td><input type="number" min="0" class="ac" style="width:130px" placeholder="평균 매수가"><td><button class="b g ab">기준점 설정</button>${b?' <button class="b g ar">해제</button>':''}<td class="l mut">${b?b.asOf:'-'}</tr>`}).join('')}
+return`<tr data-it="${esc(it)}" data-q="${r.qty}"><td class="l">${esc(it)}<small>${b?b.asOf:'기준일 없음'}</small>
+<td data-label="계산상 재고">${F(r.qty)}${r.short?` <span class="dn">(부족 ${F(r.short)})</span>`:''}
+<td data-label="평균 매수가">${F(avg)}
+<td data-label="실제 재고"><input type="number" min="0" class="ai" aria-label="${esc(it)} 실제 재고">
+<td data-label="차이" class="df">-
+<td data-label="부족분 단가"><input type="number" min="0" class="ac" aria-label="${esc(it)} 부족분 단가" placeholder="평균가">
+<td><button class="b g ab">기준점 설정</button>${b?' <button class="b g ar">해제</button>':''}</tr>`}).join('')}
 async function applyBase(it,A,uc){
 const r=hifo(it),cur=r.qty,m=new Map(r.lots);
 if(A<cur){let rm=cur-A;for(const p of[...m.keys()].sort((x,y)=>y-x)){const t=Math.min(m.get(p),rm);m.set(p,m.get(p)-t);rm-=t;if(!rm)break}}
@@ -521,11 +686,18 @@ function bnd(reset){
 const it=$('bitem').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,auto=autoBand(avg);
 if(reset){$('bu').value=localStorage.getItem('bu:'+it)||'';$('bs').value=localStorage.getItem('bs')||7;$('be').value=localStorage.getItem('be')||10}
 const nv=(id,d)=>{const v=$(id).value;return v===''?d:+v};
-const user=+$('bu').value>0?Math.round(+$('bu').value):0,u=user||auto;
+const mode=localStorage.getItem('bandMode:'+it)||($('bu').value||nv('bs',7)!==7||nv('be',10)!==10?'custom':'auto');
+const custom=mode==='custom';
+$('bandAdvanced').hidden=!custom;
+document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+const user=custom&&+$('bu').value>0?Math.max(1,Math.round(+$('bu').value)):0,u=user||auto;
 const wd=x=>x>=1e4?`${(x/1e4).toLocaleString('ko-KR')}만`:`${F(x)}`;
-$('bun').textContent=`= ${wd(u)}${user?'':' (자동 추천)'}`;
+const S0=mode==='fine'?0:custom?Math.min(50,Math.max(0,nv('bs',7))):7;
+const E0=custom?Math.min(100,Math.max(S0,nv('be',10))):10;
+$('bun').textContent=`가격 간격 ${wd(u)}메소${user?'':' · 자동'}`;
+$('bandExplain').textContent=S0?`전체 수량의 ${S0}% 이하인 구간은 다음 가격대와 합쳐서 ${E0}% 이상이 되면 한 줄로 표시해요.`:'수량이 적어도 가격대별로 한 줄씩 표시해요.';
 if(!r.qty){$('bt').innerHTML='';$('bhint').textContent='이 품목은 보유 재고가 없어요.';return}
-const S0=Math.max(0,nv('bs',7)),E0=Math.max(S0,nv('be',10)),{out,raw}=bandCalc(r.lots,r.qty,u,S0,E0);
+const {out,raw}=bandCalc(r.lots,r.qty,u,S0,E0);
 if(raw>300){$('bt').innerHTML='';$('bhint').textContent=`구간 단위가 너무 작아서 구간이 ${F(raw)}개나 돼요. 단위를 키워 주세요.`;return}
 $('bhint').textContent=`보유 ${F(r.qty)}개, 평균 원가 ${F(avg)}. 단위 ${wd(u)}로 나눈 ${F(raw)}개 구간이 ${F(out.length)}개로 표시돼요.`;
 let cum=0;
@@ -567,7 +739,7 @@ $('lt').innerHTML='<tr><th class="l">완료일<th class="l">품목<th class="l">
 rs.map(r=>`<tr><td class="l">${r.완료일}<td class="l">${esc(r.품목)}<td class="l">${r.구분}<td>${F(r.수량)}<td>${F(r.단가)}<td>${F(r.총금액)}</tr>`).join('')}
 function render(){
 $('sum').textContent=S.rows.length?`장부 ${F(S.rows.length)}건, 마지막 거래일 ${last()}`:'장부가 비어 있어요. 설정에서 장부를 불러오거나 거래 기록을 붙여넣으세요.';
-const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-set')wlist();if(on==='s-bnd')bnd(!$('bs').value);if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
+const on=document.querySelector('section.on').id;if(on==='s-all')all();if(on==='s-set')wlist();if(on==='s-bnd')refreshBands();if(on==='s-aud')aud();if(on==='s-inv')inv(true);if(on==='s-led')led()}
 
 /* GitHub 저장·불러오기 */
 const gh=(p,o={})=>{
@@ -650,6 +822,14 @@ if(c.contains('ab')){const A=tr.querySelector('.ai').value;if(A==='')return say(
 else if(c.contains('ar')){if(!confirm(`${it}의 기준점을 해제할까요? 장부 전체로 다시 계산해요.`))return;delete S.base[it];await done(`${it}: 기준점을 해제했어요.`)}};
 $('rn').oninput=()=>{localStorage.setItem('rn',$('rn').value);inv()};
 $('rapply').onclick=()=>{if(!S.ravg)return say('적용할 판매 내역이 없어요.');const it=$('item').value;$('ps').value=S.ravg;localStorage.setItem('ps:'+it,S.ravg);inv();say(`목표 판매가를 ${F(S.ravg)}(최근 판매 평균)으로 설정했어요.`)};
+$('bandModes').onclick=e=>{const mode=e.target.dataset.mode;if(!mode)return;localStorage.setItem('bandMode:'+$('bitem').value,mode);bnd()};
+$('bandsTab').onclick=()=>showBands(false);
+$('gapTab').onclick=()=>showBands(true);
+$('gapLink').onclick=()=>{
+ selectedGap=$('item').value;
+ document.querySelector('.tabs [data-t="bnd"]').click();
+ showBands(true);
+};
 $('bitem').onchange=()=>bnd(true);
 $('bu').oninput=()=>{localStorage.setItem('bu:'+$('bitem').value,$('bu').value);bnd()};
 ['bs','be'].forEach(k=>$(k).oninput=()=>{localStorage.setItem(k,$(k).value);bnd()});
