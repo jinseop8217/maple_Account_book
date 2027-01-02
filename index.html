@@ -194,7 +194,7 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white
 <p id="bandExplain"></p>
 <details><summary>예시로 이해하기</summary><p>간격이 5만 메소면 100만 이상~105만 미만을 한 줄에 모아요. 수량이 적은 구간은 추천 설정에서 합쳐 보여줘요.</p>
 <p>예를 들어 전체 100개 중 한 구간에 4개가 있으면 7% 이하라서 합치기 시작해요. 다음 구간에 6개가 있으면 합계가 10개(10%)가 돼서 거기서 멈춰요. 끝에 남은 소량은 앞 구간에 붙여요.</p>
-<p>비중은 해당 줄의 수량 비율이고, 누적 비중은 가장 싼 구간부터 그 줄까지 더한 비율이에요. 설정은 표에만 적용돼요.</p></details></div>
+<p>비중은 해당 줄의 수량 비율이고, 누적 비중은 가장 싼 구간부터 그 줄까지 더한 비율이에요. 재고가 없는 가격대는 바로 아래 구간에 포함해요. 설정은 표에만 적용돼요.</p></details></div>
 <p class="mut" id="bhint"></p><div class="wrap"><table id="bt"></table></div></div>
 <div id="gapPane" hidden>
 <b>최근 판매가가 평균 매수가보다 낮은 품목</b>
@@ -745,6 +745,8 @@ for(const g of groups){
 if(!cur){if(g.q*100>S0*total){out.push(g);continue}cur={...g}}else cur=mg(cur,g);
 if(cur.q*100>=E0*total){out.push(cur);cur=null}}
 if(cur){if(out.length&&cur.q*100<=S0*total)out[out.length-1]=mg(out[out.length-1],cur);else out.push(cur)}
+// 빈 가격대는 바로 아래 구간에 포함해 다음 구간의 시작가까지 이어 준다.
+for(let i=1;i<out.length;i++)out[i-1].hi=out[i].lo;
 return{out,raw:groups.length}}
 function bnd(reset){
 const it=$('bitem').value,r=hifo(it),avg=r.qty?r.cost/r.qty:0,auto=autoBand(avg);
