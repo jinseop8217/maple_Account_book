@@ -185,7 +185,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div class="panel">
  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
  <label for="wonRate">1억 메소당 가격 (원)</label>
- <input id="wonRate" inputmode="decimal" placeholder="선택 입력" style="width:125px">
+ <input data-amount="money" id="wonRate" inputmode="decimal" placeholder="선택 입력" style="width:125px">
  <button type="button" class="btn ghost" id="clearWon">지우기</button></div>
  <div id="wonPreview" role="status" style="margin-top:8px"></div>
  <small class="mute">입력한 단가는 이 브라우저에 저장됩니다. 지우면 원화 환산액이 숨겨집니다. 메소 손익에는 영향을 주지 않아요.</small>
@@ -217,8 +217,8 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <label>품목명<input id="item" list="items" placeholder="기존 품목 선택 또는 새 이름 입력" required autocomplete="off"></label>
 <datalist id="items"></datalist>
 <div><label for="day" style="display:inline">거래일</label><label class="check"><input type="checkbox" id="unknown">날짜 모름</label><input type="date" id="day" required max="9999-12-31"></div>
-<label>수량 (개)<input type="number" id="count" min="1" step="1" value="1" required></label>
-<label>단가 (메소)<input id="unit" placeholder="예) 15,000,000 또는 1500만" required autocomplete="off"></label>
+<label>수량 (개)<input type="text" inputmode="numeric" data-amount="int" id="count" min="1" step="1" value="1" required></label>
+<label>단가 (메소)<input data-amount="money" id="unit" placeholder="예) 15,000,000 또는 1,500만" required autocomplete="off"></label>
 <div id="ignoreBox" hidden><label><input type="checkbox" id="ignoreSale">판매 전용으로 등록 (재고 제외)</label></div>
 <div id="wBox"><label><input type="checkbox" id="useW">W 적용 (매수 원가 1.1배)</label></div>
 </div>
@@ -268,9 +268,9 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <label>아이템 이름<input id="gearName" required maxlength="100" placeholder="장비 또는 강화 재료" list="gearNames"></label>
 <datalist id="gearNames"></datalist>
 <div><label for="gearDate" style="display:inline">구매일</label> <label style="display:inline"><input type="checkbox" id="gearUnknown"> 날짜 모름</label><input id="gearDate" type="date" required max="9999-12-31"></div>
-<label>수량<input id="gearQty" type="number" min="1" step="1" value="1" required></label>
+<label>수량<input id="gearQty" type="text" inputmode="numeric" data-amount="int" min="1" step="1" value="1" required></label>
 <label>결제 수단<select id="gearPay"><option value="meso">메소</option><option value="mp">메포</option><option value="cash">캐시</option></select></label>
-<label>단가<input id="gearUnit" required placeholder="예) 3억 5000만 · 직접 획득 시 0"></label>
+<label>단가<input data-amount="money" id="gearUnit" required placeholder="예) 3억 5,000만 · 직접 획득 시 0"></label>
 <label>메모 (선택)<input id="gearNote" maxlength="150" placeholder="예) 무기 강화용"></label>
 </div>
 <p><label><input type="checkbox" id="gearDisposable"> 쓰고 버릴 아이템 (손익 반영)</label></p>
@@ -301,9 +301,9 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <div><label for="spentDay" style="display:inline">지출일</label> <label style="display:inline"><input type="checkbox" id="spentUnknown"> 날짜 모름</label><input type="date" id="spentDay" required max="9999-12-31"></div>
 </div>
 <div class="fields payments">
-<label>메소<input id="meso" placeholder="예) 1억 5000만" autocomplete="off"></label>
-<label>메이플포인트 (메포)<input id="mp" placeholder="예) 2,100" inputmode="numeric" autocomplete="off"></label>
-<label>캐시<input id="cash" placeholder="예) 2,000" inputmode="numeric" autocomplete="off"></label>
+<label>메소<input data-amount="money" id="meso" placeholder="예) 1억 5,000만" autocomplete="off"></label>
+<label>메이플포인트 (메포)<input data-amount="money" id="mp" placeholder="예) 2,100" inputmode="numeric" autocomplete="off"></label>
+<label>캐시<input data-amount="money" id="cash" placeholder="예) 2,000" inputmode="numeric" autocomplete="off"></label>
 </div>
 <p class="mute"><span id="spentRate"></span> · 1억 메소 = 2,000캐시<br>거래일까지 공개된 마지막 시세를 적용해요. 날짜 미상은 최신 시세를 사용해요.</p>
 <output id="converted" aria-live="polite"></output>
@@ -357,7 +357,7 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 <label for="saleQty">판매 수량 (직접 입력 가능)</label>
 <div class="quantity">
 <button class="btn ghost step" type="button" id="less" aria-label="수량 1개 줄이기">−</button>
-<input id="saleQty" type="number" inputmode="numeric" min="1" step="1" required aria-describedby="remaining">
+<input id="saleQty" type="text" inputmode="numeric" data-amount="int" min="1" step="1" required aria-describedby="remaining">
 <button class="btn ghost step" type="button" id="more" aria-label="수량 1개 늘리기">+</button>
 <button class="btn ghost" type="button" id="sellAll">전량</button>
 </div>
@@ -371,6 +371,35 @@ select[data-origin]{font:inherit;font-size:13px;background:var(--card);color:var
 </dialog>
 </main>
 <script>
+// 입력 중에는 소수점과 한글 금액 단위를 유지하고, 계산할 때만 구분자를 제거한다.
+function ungroup(v){return String(v).replaceAll(',','')}
+function grouped(v){
+ return ungroup(v).replace(/\d+/g,(part,i,s)=>s[i-1]==='.'?part:part.replace(/\B(?=(\d{3})+(?!\d))/g,','));
+}
+function formatAmount(e){
+ const el=e.target;
+ if(e.isComposing||!el.matches?.('input[data-amount]'))return;
+ const value=el.value,pos=el.selectionStart??value.length;
+ let raw=ungroup(value),offset=ungroup(value.slice(0,pos)).length;
+ if(el.dataset.amount==='int'&&/\D/.test(raw))raw='';
+ const next=grouped(raw);
+ if(next===value)return;
+ let cursor=0;
+ for(let i=0;i<next.length&&offset>0;i++){if(next[i]!==',')offset--;cursor++}
+ el.value=next;
+ el.setSelectionRange(cursor,cursor);
+}
+document.addEventListener('input',formatAmount,true);
+document.addEventListener('compositionend',formatAmount,true);
+document.addEventListener('beforeinput',e=>{
+ const el=e.target;
+ if(!el.matches?.('input[data-amount]')||el.selectionStart!==el.selectionEnd)return;
+ if(el.dataset.amount==='int'&&e.inputType==='insertText'&&e.data&&/[^0-9,]/.test(e.data)){e.preventDefault();return}
+ const i=el.selectionStart;
+ if(e.inputType==='deleteContentBackward'&&el.value[i-1]===',')el.setSelectionRange(i-2,i);
+ if(e.inputType==='deleteContentForward'&&el.value[i]===',')el.setSelectionRange(i,i+2);
+},true);
+
 const K='chal_ledger_v1';
 let S={expenses:[],bosses:[],excluded:[],ledger:[],tracked:[],fee:3,seq:0,alias:{'미카엘의 새 안경':'미카엘라의 새 안경'}};
 try{const r=localStorage.getItem(K);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
@@ -398,7 +427,7 @@ migrate();
 if(classifyExistingTrades()&&S.ledger.length)save();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function pkr(s){let t=0,m;const r=/(\d[\d,]*)\s*(조|억|만)?/g;while(m=r.exec(s))t+=+m[1].replace(/,/g,'')*({조:1e12,억:1e8,만:1e4}[m[2]]||1);return t}
-function fk(n){n=Math.round(n);if(!n)return'0';const a=Math.abs(n),p=[],e=Math.floor(a/1e8),m=Math.floor(a%1e8/1e4),r=a%1e4;if(e)p.push(e.toLocaleString()+'억');if(m)p.push(m+'만');if(r)p.push(r);return(n<0?'-':'')+p.join(' ')}
+function fk(n){n=Math.round(n);if(!n)return'0';const a=Math.abs(n),p=[],e=Math.floor(a/1e8),m=Math.floor(a%1e8/1e4),r=a%1e4;if(e)p.push(e.toLocaleString()+'억');if(m)p.push(m.toLocaleString('ko-KR')+'만');if(r)p.push(r.toLocaleString('ko-KR'));return(n<0?'-':'')+p.join(' ')}
 const cls=n=>n>0?'up':n<0?'dn':'';
 
 function parse(text){
@@ -453,12 +482,12 @@ $('go').onclick=()=>{
   if(!fresh){$('msg').textContent='새로 추가할 거래가 없어요.';return}
   cur=[...groups.values()].sort((a,b)=>b.n-a.n);
   const buys=cur.reduce((n,g)=>n+g.b,0),marked=cur.reduce((n,g)=>n+g.w,0);
-  $('msg').textContent=`새로 추가할 거래 ${fresh}건 · ${cur.length}개 품목 · 매수 W ${marked}건 / 1배 ${buys-marked}건`;
+  $('msg').textContent=`새로 추가할 거래 ${(fresh).toLocaleString('ko-KR')}건 · ${(cur.length).toLocaleString('ko-KR')}개 품목 · 매수 W ${(marked).toLocaleString('ko-KR')}건 / 1배 ${(buys-marked).toLocaleString("ko-KR")}건`;
   drawGrp();
 };
 function drawGrp(){
   $('grp').innerHTML='<div class="wrap"><table><tr><th></th><th>품목</th><th class="n">구매 W</th><th class="n">구매 1배</th><th class="n">판매</th><th class="n">새로 추가</th></tr>'+
-  cur.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" ${S.tracked.includes(x.key)?'checked':''}></td><td>${esc(x.key)}</td><td class="n">${x.w}</td><td class="n">${x.b-x.w}</td><td class="n">${x.s}</td><td class="n">${x.n}</td></tr>`).join('')+'</table></div>'+
+  cur.map((x,i)=>`<tr><td><input type="checkbox" data-i="${i}" ${S.tracked.includes(x.key)?'checked':''}></td><td>${esc(x.key)}</td><td class="n">${(x.w).toLocaleString("ko-KR")}</td><td class="n">${(x.b-x.w).toLocaleString("ko-KR")}</td><td class="n">${(x.s).toLocaleString("ko-KR")}</td><td class="n">${(x.n).toLocaleString("ko-KR")}</td></tr>`).join('')+'</table></div>'+
   '<button class="btn" id="add">선택한 품목 장부에 추가</button><button class="btn ghost" id="all">전체 선택</button><button class="btn ghost" id="none">전체 해제</button>';
   const set=v=>document.querySelectorAll('#grp input').forEach(c=>c.checked=v);
   $('all').onclick=()=>set(true);$('none').onclick=()=>set(false);
@@ -468,7 +497,7 @@ function drawGrp(){
     document.querySelectorAll('#grp input').forEach(c=>{if(!c.checked)return;const x=cur[+c.dataset.i];S.tracked.push(x.key);
       x.recs.slice().reverse().forEach(r=>{S.ledger.push({id:++S.seq,seq:S.seq,type:r.type,date:r.date,name:r.name,opts:r.opts,raw:r.raw,key:r.key,qty:r.qty,total:r.total,sig:r.sig,w:r.w,importedW:r.w,source:"import"});n++})});
     if(!save()){S=before;return}
-    cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${n}건을 장부에 추가했어요.`;render();
+    cur=null;$('grp').innerHTML='';$('ta').value='';$('msg').textContent=`${(n).toLocaleString('ko-KR')}건을 장부에 추가했어요.`;render();
   };
 }
 
@@ -511,7 +540,7 @@ function openEdit(e){
   $('result').textContent='';
   $('side').value=e.type;$('item').value=e.name;
   $('unknown').checked=!e.date;$('day').value=e.date||'';
-  $('count').value=e.qty;$('unit').value=String(e.total/e.qty);
+  $('count').value=grouped(e.qty);$('unit').value=grouped(String(e.total/e.qty));
   $('useW').checked=e.type==='buy'&&e.w;
   $('ignoreSale').checked=salesOnly(e.key);
   preview();$('editDialog').showModal();$('unit').select();
@@ -575,9 +604,9 @@ function drawTransactions(){
 }
 
 function manualValues(){
-  const type=editing?.type??$('side').value,qty=editing?.qty??Number($('count').value),price=$('unit').value.trim();
+  const type=editing?.type??$('side').value,qty=editing?.qty??Number(ungroup($('count').value)),price=$('unit').value.trim();
   const valid=/^(?=.+)(?:(?:\d{1,3}(?:,\d{3})+|\d+)조\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)억\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)만\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+))?$/.test(price);
-  const unchanged=editing&&price===String(editing.total/editing.qty)&&qty===editing.qty;
+  const unchanged=editing&&ungroup(price)===String(editing.total/editing.qty)&&qty===editing.qty;
   const unit=unchanged?editing.total/qty:valid?pkr(price):0,total=unchanged?editing.total:qty*unit,w=type==='buy'&&(editing?editing.w:$('useW').checked);
   const amount=type==='buy'?Math.round(total*(w?1.1:1)):netSale(total);
   const ok=unit>0&&qty>0&&(unchanged||Number.isSafeInteger(unit))&&[qty,total,amount].every(Number.isSafeInteger);
@@ -638,7 +667,7 @@ function openSale(key){
   $('saleTitle').textContent=key+' 원가 판매';
   $('available').textContent='보유 '+stock.toLocaleString()+'개 · 판매 수수료 '+S.fee+'%';
   $('saleQty').max=stock;
-  $('saleQty').value=stock;
+  $('saleQty').value=grouped(stock);
   const today=new Date();
   $('saleDay').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
   $('noDay').checked=false;
@@ -649,7 +678,7 @@ function openSale(key){
 function updateSale(){
   const fail=msg=>{$('quote').textContent=msg;$('recordSale').disabled=true;return null};
   $('saleDay').disabled=$('noDay').checked;
-  const qty=Number($('saleQty').value),date=$('noDay').checked?'':$('saleDay').value;
+  const qty=Number(ungroup($('saleQty').value)),date=$('noDay').checked?'':$('saleDay').value;
   const max=Number($('saleQty').max);
   const valid=Number.isSafeInteger(qty)&&qty>=1&&qty<=max;
   $('less').disabled=!valid||qty===1;
@@ -682,10 +711,10 @@ function updateSale(){
 }
 $('stock').onclick=event=>{const b=event.target.closest('[data-sale]');if(b)openSale(b.dataset.sale)};
 $('saleForm').oninput=updateSale;
-$('less').onclick=()=>{$('saleQty').stepDown();updateSale()};
-$('more').onclick=()=>{$('saleQty').stepUp();updateSale()};
+$('less').onclick=()=>{$('saleQty').value=grouped(Number(ungroup($('saleQty').value))-1);updateSale()};
+$('more').onclick=()=>{$('saleQty').value=grouped(Number(ungroup($('saleQty').value))+1);updateSale()};
 $('saleQty').onclick=()=> $('saleQty').select();
-$('sellAll').onclick=()=>{$('saleQty').value=$('saleQty').max;updateSale()};
+$('sellAll').onclick=()=>{$('saleQty').value=grouped($('saleQty').max);updateSale()};
 $('cancelSale').onclick=()=>$('sale').close();
 $('saleForm').onsubmit=event=>{
   event.preventDefault();
@@ -907,7 +936,7 @@ function redraw(msg=''){
   $('bossTables').innerHTML=table(ranked.slice(0,half))+table(ranked.slice(half));
   $('special').innerHTML='<div><h3>시즌 보스 · 주 1회, 12개 제외</h3>'+table([bossRow('힐데')])+'</div><div><h3>월간 보스 · 12개 제외</h3>'+table(monthsOf(start).map(m=>bossRow('검은 마법사|'+m)))+'</div>';
   const sum=rows.reduce((a,b)=>a+b.amount,0);
-  $('share').textContent='선택 주 수익 '+fk(sum)+' 메소 · '+rows.length+'건';
+  $('share').textContent='선택 주 수익 '+fk(sum)+' 메소 · '+rows.length.toLocaleString('ko-KR')+'건';
   $('undoBoss').hidden=undoBoss?.start!==start;
   $('clearBoss').disabled=!rows.length;
   $('bossResult').textContent=msg||(rows.some(b=>b.inherited)?'이전 주 선택과 수익이 자동으로 반영됐어요.':'선택과 변경 사항은 자동 저장돼요.');
@@ -953,7 +982,7 @@ for(const id of ['bossTables','special']){
 }
 $('clearBoss').onclick=()=>{
   const {start,rows}=context();
-  if(rows.length&&confirm(weekLabel(start)+' 보스 수익 '+rows.length+'건을 모두 지울까요?'))
+  if(rows.length&&confirm(weekLabel(start)+' 보스 수익 '+rows.length.toLocaleString('ko-KR')+'건을 모두 지울까요?'))
     storeBossRows(S.bosses.filter(b=>weekStart(b.date)!==start),'선택한 주차의 기록을 지웠어요.',true,null,true);
 };
 function addWeekly(pending,start){
@@ -978,7 +1007,7 @@ function bossBreakdown(rows){
       const auto=b.inherited?' <small>자동 반영</small>':'';
       return `<li>${month}${esc(b.name)} <strong>${esc(b.level)}</strong>${party}${auto}</li>`;
     }).join('');
-    return `<div class="bossGroup"><b>${label} ${group.length}건</b><ul>${items}</ul></div>`;
+    return `<div class="bossGroup"><b>${label} ${(group.length).toLocaleString('ko-KR')}건</b><ul>${items}</ul></div>`;
   }).join('');
 }
 $('bossLog').onclick=event=>{
@@ -1023,7 +1052,7 @@ const activeTrade=e=>!e.gear&&!removed(e.key)&&(!salesOnly(e.key)||e.type==='sel
 function changeItem(k,action){
  if(localStorage.getItem(K)!==captureSnapshot)return alert('다른 탭에서 변경되었습니다. 새로고침하세요.');
  const count=S.ledger.filter(e=>itemID(e.key)===itemID(k)).length;
- if(action==='remove'&&!confirm(k+' 품목을 삭제할까요?\n거래 '+count+'건을 손익과 재고에서 빼고 이후 가져오기를 차단합니다. 삭제한 품목에서 복원할 수 있습니다.'))return;
+ if(action==='remove'&&!confirm(k+' 품목을 삭제할까요?\n거래 '+count.toLocaleString('ko-KR')+'건을 손익과 재고에서 빼고 이후 가져오기를 차단합니다. 삭제한 품목에서 복원할 수 있습니다.'))return;
  if(action==='sales'&&!salesOnly(k)&&S.ledger.some(e=>itemID(e.key)===itemID(k)&&e.type==='buy')&&!confirm(k+'을 판매전용으로 바꿀까요? 기존 매수는 보관하고 모든 판매 원가를 0으로 계산합니다.'))return;
  const before=S;
  const toggle=arr=>arr.some(x=>itemID(x)===itemID(k))?arr.filter(x=>itemID(x)!==itemID(k)):[...arr,k];
@@ -1097,7 +1126,7 @@ const fmtMoney=(n,digits=0)=>n.toLocaleString('ko-KR',{maximumFractionDigits:dig
 
 const wonKey='chal_wonPer100m';
 const wonInput=$('wonRate');
-try{wonInput.value=localStorage.getItem(wonKey)||''}catch{}
+try{wonInput.value=grouped(localStorage.getItem(wonKey)||'')}catch{}
 function wonRate(){
  const v=wonInput.value.trim();
  return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(v)&&Number.isFinite(+v.replaceAll(',',''))?+v.replaceAll(',',''):0;
@@ -1109,8 +1138,8 @@ function profitUnits(m){
 let profitValues=[];
 function showWon(){
  const rate=wonRate();
- $('wonPreview').textContent=rate>0?profitValues.map(([label,m])=>label+' '+wonAmount(m)).join('  ·  '):
- wonInput.value.trim()?'0보다 큰 숫자를 입력하세요.':'';
+ $('wonPreview').textContent=rate>0?profitValues.map(([label,m])=>label+' '+fmtMoney(m)+' 메소 · '+profitUnits(m)).join('  ·  '):
+ wonInput.value.trim()?'0보다 큰 숫자를 입력하세요.':profitValues.map(([label,m])=>label+' '+fmtMoney(m)+' 메소 · '+profitUnits(m)).join('  ·  ');
 }
 function editWon(){
  try{if(wonRate()>0)localStorage.setItem(wonKey,wonInput.value.trim());else localStorage.removeItem(wonKey)}catch{}
@@ -1160,7 +1189,7 @@ function drawRateDays(){
     const source=!p.date?'기본값':p.date===date?'당일':p.date+(date?' (직전)':' (최신)');
     return `<tr><td>${esc(date||'날짜 미상')}</td><td>${source}</td><td class="n">${fmtMoney(p.v,2)}</td><td class="n">${row.count}</td><td class="n">${row.count?fmtMoney(mp):'—'}</td></tr>`;
   }).join('');
-  $('wRateSummary').textContent='거래일별 메포 시세 · W '+count+'건 · 약 '+fmtMoney(sum)+' 메포';
+  $('wRateSummary').textContent='거래일별 메포 시세 · W '+count.toLocaleString('ko-KR')+'건 · 약 '+fmtMoney(sum)+' 메포';
 }
 function rateStatus(){
   $('rateNow').textContent=rateLabel()+' · '+(checking?'조회 중…':rateError?'조회 실패 · '+(rates.length?'저장된 시세 사용':'기본값 사용'):lastCheck?'확인 '+new Date(lastCheck).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'조회 대기');
@@ -1250,7 +1279,7 @@ function drawSpending(gross){
     (expenses.map((p,i)=>({p,i})).sort((a,b)=>b.p.date.localeCompare(a.p.date)||b.i-a.i).map(({p,i})=>
     `<tr><td>${esc(p.date||'날짜 미상')}</td><td>${esc(p.name)}</td>${paymentKeys.map(k=>'<td class="n">'+(p[k]?fmtMoney(p[k],k==='mp'?4:0):'—')+'</td>').join('')}<td class="n">${fmtMoney(expenseValue(p))}</td><td class="n">${fmtMoney(expenseValue(p)*quote(p.date).v/1e8)}</td><td>${i>=S.expenses.length?'보스 장비':`<button class="x" aria-label="지출 삭제" data-expense="${i}">✕</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">아직 기록한 지출이 없어요.</td></tr>');
   profitValues=[['지출 차감 후 순수익',net]];showWon();
-  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b><span id="netUnits" class="${cls(net)}">${profitUnits(net)}</span></div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent*quote().v/1e8)} 메포${used.length?`<br>쓰고 버릴 아이템 ${used.length}건 · ${fk(used.reduce((n,g)=>n+g.value,0))} 메소 포함`:''}</div>`;
+  $('netIncome').innerHTML=`<div class="mute">지출 차감 후 순수익<b class="${cls(net)}">${fk(net)} 메소</b><span id="netUnits" class="${cls(net)}">${profitUnits(net)}</span></div><div class="mute">총 지출<b>${fk(spent)} 메소</b>${fmtMoney(spent*quote().v/1e8)} 메포${used.length?`<br>쓰고 버릴 아이템 ${(used.length).toLocaleString('ko-KR')}건 · ${fk(used.reduce((n,g)=>n+g.value,0))} 메소 포함`:''}</div>`;
 }
 
 let gearEdit=null;
@@ -1261,7 +1290,7 @@ const validGear=g=>g&&typeof g.name==='string'&&g.name.trim()&&typeof g.date==='
 function gearInput(){
   const pay=$('gearPay').value,raw=$('gearUnit').value.trim();
   const valid=/^(?=.+)(?:(?:\d+|\d{1,3}(?:,\d{3})+)조\s*)?(?:(?:\d+|\d{1,3}(?:,\d{3})+)억\s*)?(?:(?:\d+|\d{1,3}(?:,\d{3})+)만\s*)?(?:\d+|\d{1,3}(?:,\d{3})+)?$/.test(raw);
-  return {name:$('gearName').value.trim(),date:$('gearUnknown').checked?'':$('gearDate').value,qty:Number($('gearQty').value),unit:valid?pkr(raw):NaN,pay,w:pay==='meso'&&$('gearW').checked,disposable:$('gearDisposable').checked,note:$('gearNote').value.trim()};
+  return {name:$('gearName').value.trim(),date:$('gearUnknown').checked?'':$('gearDate').value,qty:Number(ungroup($('gearQty').value)),unit:valid?pkr(raw):NaN,pay,w:pay==='meso'&&$('gearW').checked,disposable:$('gearDisposable').checked,note:$('gearNote').value.trim()};
 }
 function previewGear(){
   $('gearDate').disabled=$('gearUnknown').checked;
@@ -1275,11 +1304,11 @@ function gearForm(g=null){
   $('gearTitle').textContent=g?'보스 장비 수정':'보스 장비 기록';
   $('gearSubmit').textContent=g?'수정 저장':'장비 추가';
   $('gearCancel').hidden=!g;
-  $('gearName').value=g?.name||'';$('gearQty').value=g?.qty||1;
+  $('gearName').value=g?.name||'';$('gearQty').value=grouped(g?.qty||1);
   $('gearDate').value=g?.date??todayKR();$('gearUnknown').checked=!!g&&!g.date;
   $('gearPay').value=g?.pay||'meso';$('gearW').checked=g ? !!g.w : true;
   $('gearDisposable').checked=g?.disposable===true;
-  $('gearNote').value=g?.note||'';$('gearUnit').value=g?.unit??'';
+  $('gearNote').value=g?.note||'';$('gearUnit').value=grouped(g?.unit??'');
   previewGear();
 }
 function saveGear(next,msg){
@@ -1349,7 +1378,7 @@ function drawGear(R){
   const rows=gearRows();
   const sum=rows.reduce((n,g)=>n+g.value,0);
   $('gearNames').innerHTML=options([...new Set(rows.map(g=>g.name))]);
-  $('gearSum').innerHTML=`<div class="mute">장비 기록<b>${rows.length}건</b></div><div class="mute">총비용 (환산)<b>${fk(sum)} 메소</b></div><div class="mute">메포 환산<b>${fmtMoney(sum*quote().v/1e8)} 메포</b></div>`;
+  $('gearSum').innerHTML=`<div class="mute">장비 기록<b>${(rows.length).toLocaleString('ko-KR')}건</b></div><div class="mute">총비용 (환산)<b>${fk(sum)} 메소</b></div><div class="mute">메포 환산<b>${fmtMoney(sum*quote().v/1e8)} 메포</b></div>`;
   $('gearLog').innerHTML='<tr><th>구매일</th><th>아이템</th><th class="n">수량</th><th class="n">단가</th><th class="n">총액</th><th>메모</th><th>쓰고 버릴 아이템</th><th>관리</th></tr>'+
     (rows.reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(g=>`<tr><td>${esc(g.date||'날짜 미상')}</td><td>${esc(g.name)}</td><td class="n">${fmtMoney(g.qty)}</td><td class="n">${fmtMoney(g.unit,2)}${g.w?' (W)':''}</td><td class="n">${fmtMoney(g.cost)} ${gearUnits[g.pay]}${g.w?`<br><small class="mute">${wLabel(g.unit*g.qty,g.date)}</small>`:''}</td><td>${esc(g.note)}</td><td style="text-align:center"><input type="checkbox" aria-label="${esc(g.name)} 쓰고 버릴 아이템" data-disposable="${g.gear?'ledger':'gear'}" data-ref="${g.gear?esc(g.id):g.i}" ${g.disposable===true?'checked':''}></td><td>${g.gear?`<button class="x edit" data-gear-restore="${esc(g.id)}">매수로 복원</button>`:`<button class="x edit" data-gear-edit-index="${g.i}">수정</button><button class="x" data-gear-delete="${g.i}">삭제</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">등록한 장비가 없어요.</td></tr>');
 }
@@ -1369,7 +1398,7 @@ function render(){
   $('sum').innerHTML=`<div class="mute">경매장 실현손익<b class="${cls(R.pl)}">${fk(R.pl)}</b></div><div class="mute">판매 수령액<b>${fk(R.sellNet)}</b></div><div class="mute">판매 원가<b>${fk(R.cost)}</b></div>`;
   const bl=Object.entries(R.by).sort((a,b)=>(b[1].net-b[1].c)-(a[1].net-a[1].c));
   $('by').innerHTML='<tr><th>품목 (누르면 내역만 보기)</th><th class="n">판매 건</th><th class="n">판매 수량</th><th class="n">판매 수령액</th><th class="n">원가</th><th class="n">손익</th><th class="n">수익률</th></tr>'+
-  (bl.length?bl.map(([k,b])=>{const p=b.net-b.c;return `<tr data-f="${esc(k)}" style="cursor:pointer${F===k?';background:var(--bg)':''}"><td>${esc(k)}</td><td class="n">${b.n}</td><td class="n">${b.q.toLocaleString()}</td><td class="n">${fk(b.net)}</td><td class="n">${fk(b.c)}</td><td class="n ${cls(p)}">${fk(p)}</td><td class="n ${cls(p)}">${b.c?(p/b.c*100).toFixed(1)+'%':'-'}</td></tr>`}).join(''):'<tr><td colspan="7" class="mute">판매 기록이 생기면 품목별 손익이 나와요.</td></tr>');
+  (bl.length?bl.map(([k,b])=>{const p=b.net-b.c;return `<tr data-f="${esc(k)}" style="cursor:pointer${F===k?';background:var(--bg)':''}"><td>${esc(k)}</td><td class="n">${b.n.toLocaleString('ko-KR')}</td><td class="n">${b.q.toLocaleString()}</td><td class="n">${fk(b.net)}</td><td class="n">${fk(b.c)}</td><td class="n ${cls(p)}">${fk(p)}</td><td class="n ${cls(p)}">${b.c?(p/b.c*100).toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%':'-'}</td></tr>`}).join(''):'<tr><td colspan="7" class="mute">판매 기록이 생기면 품목별 손익이 나와요.</td></tr>');
   $('flt').innerHTML=F?`${esc(F)} 내역만 표시 중 <button class="x" data-f="">전체 보기</button>`:'';
   drawTransactions();
   $('led').innerHTML='<tr><th>날짜</th><th>구분</th><th>품목</th><th class="n">수량</th><th class="n">단가</th><th class="n">금액 (판매는 실수령)</th><th>W</th><th class="n">원가</th><th class="n">손익</th><th>관리</th></tr>'+
@@ -1392,7 +1421,7 @@ function render(){
   $('costItems').innerHTML='<tr><th>품목</th><th class="n">판매 건수</th><th class="n">판매 수량</th></tr>'+
     ([...costs].map(([name,v])=>`<tr><td>${esc(name)}</td><td class="n">${v.count.toLocaleString()}건</td><td class="n">${v.qty.toLocaleString()}개</td></tr>`).join('')||'<tr><td colspan="3" class="mute">원가 판매 내역이 없어요.</td></tr>');
   const missing=R.rows.filter(r=>r.miss&&!ignored(r.e.key));
-  $('missing').textContent=missing.length?'매수 기록이 부족한 판매 '+missing.length+'건이 있어요. 재고가 실제와 다를 수 있으니 손익 탭에서 원가 없음 표시를 확인해 주세요.':'';
+  $('missing').textContent=missing.length?'매수 기록이 부족한 판매 '+missing.length.toLocaleString('ko-KR')+'건이 있어요. 재고가 실제와 다를 수 있으니 손익 탭에서 원가 없음 표시를 확인해 주세요.':'';
   drawStock(st,R.by);
 }
 document.addEventListener('change',e=>{
@@ -1532,7 +1561,7 @@ async function startCaptureSync(){
      state.archiveLast=entry.name;
      if(entry===archives.at(-1))state.archiveDay=today;
     }else state.last=entry.name;
-    state.message=entry.name+' · '+(count?count+'건 추가':'새 거래 없음');
+    state.message=entry.name+' · '+(count?count.toLocaleString('ko-KR')+'건 추가':'새 거래 없음');
     await config(state);show(state.message);
    }
    if(count)render();
